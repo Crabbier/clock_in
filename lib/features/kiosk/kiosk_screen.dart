@@ -1,0 +1,485 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../data/attendance_api.dart';
+import '../../location/device_location_service.dart';
+
+class KioskScreen extends StatefulWidget {
+  const KioskScreen({
+    required this.api,
+    required this.locationService,
+    super.key,
+  });
+
+  final AttendanceApi api;
+  final DeviceLocationService locationService;
+
+  @override
+  State<KioskScreen> createState() => _KioskScreenState();
+}
+
+class _KioskScreenState extends State<KioskScreen> {
+  static const _pinLength = 6;
+
+  String _pin = '';
+  String? _message;
+  bool _isSuccess = false;
+  bool _isSubmitting = false;
+  DateTime _now = DateTime.now();
+  Timer? _clockTimer;
+
+  bool get _canSubmit =>
+      _pin.length == _pinLength &&
+      !_isSubmitting &&
+      widget.api.baseUrl.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) {
+        setState(() => _now = DateTime.now());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  void _appendDigit(String digit) {
+    if (_isSubmitting || _pin.length == _pinLength) return;
+    setState(() {
+      _pin += digit;
+      _message = null;
+    });
+  }
+
+  void _deleteDigit() {
+    if (_isSubmitting || _pin.isEmpty) return;
+    setState(() {
+      _pin = _pin.substring(0, _pin.length - 1);
+      _message = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (!_canSubmit) return;
+    final pin = _pin;
+    setState(() {
+      _isSubmitting = true;
+      _pin = '';
+      _message = 'Checking your location…';
+      _isSuccess = false;
+    });
+
+    try {
+      final location = await widget.locationService.currentLocation();
+      if (!mounted) return;
+      setState(() => _message = 'Recording your attendance…');
+      final result = await widget.api.clock(pin: pin, location: location);
+      if (!mounted) return;
+      final action = result.action == 'clocked_in'
+          ? 'Clock-in recorded'
+          : 'Clock-out recorded';
+      setState(() {
+        _isSuccess = true;
+        final location = result.locationName;
+        _message =
+            '$action for ${result.employeeName}'
+            '${location == null ? '' : ' at $location'}.';
+      });
+    } on LocationException catch (error) {
+      if (mounted) {
+        setState(() {
+          _isSuccess = false;
+          _message = error.message;
+        });
+      }
+    } on ClockApiException catch (error) {
+      if (mounted) {
+        setState(() {
+          _isSuccess = false;
+          _message = error.message;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final apiNotConfigured = widget.api.baseUrl.trim().isEmpty;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1120),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 760;
+                  final content = wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: _buildWelcomePanel()),
+                            const SizedBox(width: 20),
+                            Expanded(
+                              child: _buildKeypadPanel(apiNotConfigured),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            _buildCompactHeader(),
+                            const SizedBox(height: 16),
+                            Expanded(
+                              child: _buildKeypadPanel(apiNotConfigured),
+                            ),
+                          ],
+                        );
+                  return content;
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWelcomePanel() {
+    final dateText = MaterialLocalizations.of(context).formatFullDate(_now);
+    return Container(
+      padding: const EdgeInsets.all(36),
+      decoration: BoxDecoration(
+        color: const Color(0xFF123B34),
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Brand(),
+          const Spacer(),
+          const Icon(
+            Icons.waving_hand_rounded,
+            color: Color(0xFFB7E2D3),
+            size: 36,
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Welcome to work.',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Enter your 6-digit employee code to clock in or out.',
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: const Color(0xFFD4E5DF),
+              height: 1.5,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            MaterialLocalizations.of(context).formatTimeOfDay(
+              TimeOfDay.fromDateTime(_now),
+              alwaysUse24HourFormat: true,
+            ),
+            style: Theme.of(context).textTheme.displayMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [],
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            dateText,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: const Color(0xFFD4E5DF)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactHeader() {
+    return Row(
+      children: [
+        const _Brand(compact: true),
+        const Spacer(),
+        Text(
+          MaterialLocalizations.of(context).formatTimeOfDay(
+            TimeOfDay.fromDateTime(_now),
+            alwaysUse24HourFormat: true,
+          ),
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            color: const Color(0xFF123B34),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKeypadPanel(bool apiNotConfigured) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFE5ECE8)),
+      ),
+      child: Column(
+        children: [
+          if (apiNotConfigured) ...[
+            const _ConfigurationNotice(),
+            const SizedBox(height: 14),
+          ],
+          Text(
+            'Employee code',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: const Color(0xFF193A33),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Your code stays private on this screen.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF697B74)),
+          ),
+          const SizedBox(height: 18),
+          _PinDisplay(pin: _pin, length: _pinLength),
+          const SizedBox(height: 12),
+          if (_message != null)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              constraints: const BoxConstraints(minHeight: 40),
+              alignment: Alignment.center,
+              child: Text(
+                _message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _isSuccess
+                      ? const Color(0xFF176B58)
+                      : const Color(0xFF9A4D12),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 40),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: _buildNumberPad(),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: FilledButton.icon(
+              onPressed: _canSubmit ? _submit : null,
+              icon: _isSubmitting
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check_circle_outline),
+              label: Text(_isSubmitting ? 'Please wait' : 'Confirm'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF176B58),
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: const Color(0xFFE5ECE8),
+                disabledForegroundColor: const Color(0xFF8A9892),
+                textStyle: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNumberPad() {
+    final keys = <Widget>[
+      for (var digit = 1; digit <= 9; digit++)
+        _NumberKey(
+          label: '$digit',
+          onPressed: () => _appendDigit('$digit'),
+          enabled: !_isSubmitting && _pin.length < _pinLength,
+        ),
+      const SizedBox.shrink(),
+      _NumberKey(
+        label: '0',
+        onPressed: () => _appendDigit('0'),
+        enabled: !_isSubmitting && _pin.length < _pinLength,
+      ),
+      _NumberKey(
+        icon: Icons.backspace_outlined,
+        onPressed: _deleteDigit,
+        enabled: !_isSubmitting && _pin.isNotEmpty,
+      ),
+    ];
+
+    return GridView.count(
+      crossAxisCount: 3,
+      mainAxisSpacing: 8,
+      crossAxisSpacing: 12,
+      childAspectRatio: 1.5,
+      physics: const NeverScrollableScrollPhysics(),
+      children: keys,
+    );
+  }
+}
+
+class _Brand extends StatelessWidget {
+  const _Brand({this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = compact ? const Color(0xFF123B34) : Colors.white;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: compact ? 38 : 44,
+          height: compact ? 38 : 44,
+          decoration: BoxDecoration(
+            color: const Color(0xFFB7E2D3),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(Icons.schedule_rounded, color: Color(0xFF123B34)),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          'PUNCH',
+          style: TextStyle(
+            color: color,
+            fontSize: compact ? 17 : 19,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 2,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PinDisplay extends StatelessWidget {
+  const _PinDisplay({required this.pin, required this.length});
+
+  final String pin;
+  final int length;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var index = 0; index < length; index++) ...[
+          if (index > 0) const SizedBox(width: 12),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            width: 16,
+            height: 16,
+            decoration: BoxDecoration(
+              color: index < pin.length
+                  ? const Color(0xFF176B58)
+                  : const Color(0xFFE2E9E5),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _NumberKey extends StatelessWidget {
+  const _NumberKey({
+    this.label,
+    this.icon,
+    required this.onPressed,
+    required this.enabled,
+  });
+
+  final String? label;
+  final IconData? icon;
+  final VoidCallback onPressed;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFFF3F7F5),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: enabled ? onPressed : null,
+        borderRadius: BorderRadius.circular(14),
+        child: Center(
+          child: icon != null
+              ? Icon(
+                  icon,
+                  color: enabled
+                      ? const Color(0xFF365B50)
+                      : const Color(0xFFA8B5AF),
+                  size: 23,
+                )
+              : Text(
+                  label!,
+                  style: TextStyle(
+                    color: enabled
+                        ? const Color(0xFF1E3831)
+                        : const Color(0xFFA8B5AF),
+                    fontSize: 24,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfigurationNotice extends StatelessWidget {
+  const _ConfigurationNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4E5),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Text(
+        'API address not configured. See the setup guide before recording shifts.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Color(0xFF794313), fontSize: 12),
+      ),
+    );
+  }
+}

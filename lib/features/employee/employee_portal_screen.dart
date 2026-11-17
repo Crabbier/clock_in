@@ -1,0 +1,1888 @@
+import 'package:flutter/material.dart';
+
+import '../../data/employee_api.dart';
+
+enum _PortalLanguage { spanish, english }
+
+class EmployeePortalScreen extends StatefulWidget {
+  const EmployeePortalScreen({required this.api, super.key});
+
+  final EmployeeApi api;
+
+  @override
+  State<EmployeePortalScreen> createState() => _EmployeePortalScreenState();
+}
+
+class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  Map<String, dynamic>? _user;
+  List<Map<String, dynamic>> _shifts = [];
+  List<Map<String, dynamic>> _leaveRequests = [];
+  _PortalLanguage _language = _PortalLanguage.spanish;
+  int _selectedPage = 0;
+  bool _isBusy = false;
+  bool _isLoading = false;
+  String? _error;
+
+  bool get _isEnglish => _language == _PortalLanguage.english;
+  bool get _mustChangePassword => _user?['must_change_password'] == true;
+
+  String _t(String spanish, String english) => _isEnglish ? english : spanish;
+
+  String _apiError(EmployeeApiException error) {
+    if (_isEnglish || error.code == null) return error.message;
+    return switch (error.code) {
+      'invalid_credentials' => 'El correo o la contraseña no son correctos.',
+      'authentication_required' => 'Inicia sesión para continuar.',
+      'session_expired' => 'Tu sesión venció. Inicia sesión de nuevo.',
+      'invalid_password' =>
+        'La contraseña actual no es correcta o la nueva no cumple los requisitos.',
+      'password_unchanged' => 'Elige una contraseña diferente a la actual.',
+      'leave_request_overlap' =>
+        'La solicitud se superpone con otra ausencia pendiente o aprobada.',
+      'leave_request_not_pending' =>
+        'Solo se pueden retirar solicitudes pendientes.',
+      'invalid_leave_date' => 'Revisa las fechas seleccionadas.',
+      'invalid_leave_range' =>
+        'La fecha final no puede ser anterior a la fecha inicial.',
+      'past_leave_date' =>
+        'Las vacaciones y otras ausencias deben comenzar hoy o en el futuro.',
+      'invalid_leave_time' => 'Revisa las horas de inicio y fin.',
+      'invalid_partial_day' =>
+        'Una solicitud parcial debe corresponder a una sola fecha.',
+      'location_not_assigned' =>
+        'Selecciona una de tus sucursales activas asignadas.',
+      'too_many_attempts' =>
+        'Hubo demasiados intentos. Espera un momento y vuelve a probar.',
+      'internal_error' =>
+        'No se pudo completar la solicitud. Inténtalo más tarde.',
+      _ => error.message,
+    };
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    if (_isBusy) return;
+    setState(() {
+      _isBusy = true;
+      _error = null;
+    });
+    try {
+      final user = await widget.api.signIn(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _user = user;
+        _passwordController.clear();
+      });
+      if (user['must_change_password'] != true) await _refresh();
+    } on EmployeeApiException catch (error) {
+      if (mounted) setState(() => _error = _apiError(error));
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_user == null || _mustChangePassword) return;
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        widget.api.shifts(),
+        widget.api.leaveRequests(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _shifts = results[0];
+        _leaveRequests = results[1];
+      });
+    } on EmployeeApiException catch (error) {
+      if (mounted) setState(() => _error = _apiError(error));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await widget.api.signOut();
+    } on EmployeeApiException {
+      // The token is cleared by the API client even if the request fails.
+    }
+    if (!mounted) return;
+    setState(() {
+      _user = null;
+      _shifts = [];
+      _leaveRequests = [];
+      _selectedPage = 0;
+    });
+  }
+
+  Future<void> _changeTemporaryPassword() async {
+    final result = await showDialog<_PasswordChange>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _PasswordChangeDialog(isEnglish: _isEnglish),
+    );
+    if (result == null) return;
+    setState(() {
+      _isBusy = true;
+      _error = null;
+    });
+    try {
+      await widget.api.changePassword(
+        currentPassword: result.currentPassword,
+        newPassword: result.newPassword,
+      );
+      if (!mounted) return;
+      setState(() {
+        _user = {...?_user, 'must_change_password': false};
+      });
+      _showMessage(_t('Contraseña actualizada.', 'Password updated.'));
+      await _refresh();
+    } on EmployeeApiException catch (error) {
+      if (mounted) setState(() => _error = _apiError(error));
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _newLeaveRequest() async {
+    final locations = (_user?['locations'] as List? ?? const [])
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .toList();
+    if (locations.isEmpty) {
+      _showMessage(
+        _t(
+          'Tu cuenta no tiene una sucursal activa asignada. Contacta a tu administrador.',
+          'Your account has no active work location. Contact your administrator.',
+        ),
+      );
+      return;
+    }
+
+    final request = await showDialog<_LeaveDraft>(
+      context: context,
+      builder: (context) =>
+          _LeaveRequestDialog(locations: locations, isEnglish: _isEnglish),
+    );
+    if (request == null) return;
+    setState(() {
+      _isBusy = true;
+      _error = null;
+    });
+    try {
+      await widget.api.createLeaveRequest(
+        locationId: request.locationId,
+        leaveType: request.leaveType,
+        startDate: request.startDate,
+        endDate: request.endDate,
+        startTime: request.startTime,
+        endTime: request.endTime,
+        reason: request.reason,
+      );
+      _showMessage(
+        _t('Solicitud enviada para revisión.', 'Request sent for review.'),
+      );
+      await _refresh();
+    } on EmployeeApiException catch (error) {
+      _showMessage(_apiError(error));
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
+
+  Future<void> _cancelLeaveRequest(Map<String, dynamic> request) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_t('Retirar solicitud', 'Withdraw request')),
+        content: Text(
+          _t(
+            '¿Quieres retirar esta solicitud pendiente?',
+            'Do you want to withdraw this pending request?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(_t('Volver', 'Keep request')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(_t('Retirar', 'Withdraw')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.api.cancelLeaveRequest(request['id'] as int);
+      _showMessage(_t('Solicitud retirada.', 'Request withdrawn.'));
+      await _refresh();
+    } on EmployeeApiException catch (error) {
+      _showMessage(_apiError(error));
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.api.isConfigured) return _buildConfigurationError();
+    if (_user == null) return _buildLogin();
+    if (_mustChangePassword) return _buildPasswordSetup();
+    return _buildPortal();
+  }
+
+  Widget _buildConfigurationError() {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            _t(
+              'La dirección del API no está configurada.',
+              'The API address is not configured.',
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLogin() {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFEAF4EF), Color(0xFFF7F9F8), Color(0xFFEFF3F1)],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1020),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < 900) {
+                      return _buildLoginCard();
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: _buildLoginWelcome()),
+                        const SizedBox(width: 24),
+                        Expanded(child: _buildLoginCard()),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoginWelcome() {
+    return Container(
+      height: 470,
+      padding: const EdgeInsets.all(42),
+      decoration: BoxDecoration(
+        color: const Color(0xFF123B34),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Brand(),
+          const Spacer(),
+          const _SoftIcon(icon: Icons.waving_hand_rounded),
+          const SizedBox(height: 24),
+          Text(
+            _t('Tu trabajo, en un solo lugar.', 'Your work, in one place.'),
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              height: 1.15,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _t(
+              'Consulta tus turnos, revisa tus horas y envía solicitudes de ausencia de forma segura.',
+              'Review your shifts and hours, and send time-off requests securely.',
+            ),
+            style: const TextStyle(
+              color: Color(0xFFD4E5DF),
+              fontSize: 16,
+              height: 1.6,
+            ),
+          ),
+          const Spacer(),
+          Row(
+            children: [
+              const Icon(
+                Icons.lock_outline,
+                color: Color(0xFFB7E2D3),
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _t('Acceso personal y protegido', 'Private and secure access'),
+                style: const TextStyle(color: Color(0xFFD4E5DF)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoginCard() {
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: const BorderSide(color: Color(0xFFE3EBE7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: _Brand(compact: true)),
+                _LanguageSwitch(isEnglish: _isEnglish, onChanged: _setLanguage),
+              ],
+            ),
+            const SizedBox(height: 30),
+            Text(
+              _t('Bienvenido de nuevo', 'Welcome back'),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                color: const Color(0xFF193A33),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _t(
+                'Inicia sesión con la cuenta que te proporcionó tu empresa.',
+                'Sign in with the account provided by your company.',
+              ),
+              style: const TextStyle(color: Color(0xFF687A73), height: 1.5),
+            ),
+            const SizedBox(height: 24),
+            TextField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.username],
+              decoration: InputDecoration(
+                labelText: _t('Correo electrónico', 'Email address'),
+                prefixIcon: const Icon(Icons.mail_outline),
+              ),
+              onSubmitted: (_) => _signIn(),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _passwordController,
+              obscureText: true,
+              autofillHints: const [AutofillHints.password],
+              decoration: InputDecoration(
+                labelText: _t('Contraseña', 'Password'),
+                prefixIcon: const Icon(Icons.lock_outline),
+              ),
+              onSubmitted: (_) => _signIn(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 14),
+              _PortalNotice(message: _error!, isError: true),
+            ],
+            const SizedBox(height: 20),
+            FilledButton(
+              onPressed: _isBusy ? null : _signIn,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+              ),
+              child: _isBusy
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(_t('Iniciar sesión', 'Sign in')),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _t(
+                '¿No puedes entrar? Contacta a tu administrador para restablecer el acceso.',
+                'Having trouble signing in? Contact your administrator to reset access.',
+              ),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Color(0xFF687A73),
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _setLanguage(bool isEnglish) {
+    setState(() {
+      _language = isEnglish ? _PortalLanguage.english : _PortalLanguage.spanish;
+    });
+  }
+
+  Widget _buildPasswordSetup() {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFEAF4EF), Color(0xFFF7F9F8)],
+          ),
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  side: const BorderSide(color: Color(0xFFE3EBE7)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const Expanded(child: _Brand(compact: true)),
+                          _LanguageSwitch(
+                            isEnglish: _isEnglish,
+                            onChanged: _setLanguage,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 28),
+                      const _SoftIcon(icon: Icons.shield_outlined),
+                      const SizedBox(height: 18),
+                      Text(
+                        _t(
+                          'Crea tu contraseña personal',
+                          'Create your personal password',
+                        ),
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _t(
+                          'Por seguridad, cambia la contraseña temporal antes de continuar.',
+                          'For your security, change the temporary password before continuing.',
+                        ),
+                        style: const TextStyle(
+                          color: Color(0xFF687A73),
+                          height: 1.5,
+                        ),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 16),
+                        _PortalNotice(message: _error!, isError: true),
+                      ],
+                      const SizedBox(height: 18),
+                      FilledButton(
+                        onPressed: _isBusy ? null : _changeTemporaryPassword,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        child: _isBusy
+                            ? const SizedBox.square(
+                                dimension: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(_t('Cambiar contraseña', 'Change password')),
+                      ),
+                      TextButton(
+                        onPressed: _signOut,
+                        child: Text(_t('Cerrar sesión', 'Sign out')),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPortal() {
+    final wide = MediaQuery.sizeOf(context).width >= 820;
+    return Scaffold(
+      body: SafeArea(
+        child: Row(
+          children: [
+            if (wide)
+              NavigationRail(
+                extended: MediaQuery.sizeOf(context).width >= 1100,
+                selectedIndex: _selectedPage,
+                onDestinationSelected: (index) {
+                  setState(() => _selectedPage = index);
+                },
+                leading: const Padding(
+                  padding: EdgeInsets.fromLTRB(12, 16, 12, 28),
+                  child: _Brand(compact: true),
+                ),
+                destinations: [
+                  NavigationRailDestination(
+                    icon: const Icon(Icons.space_dashboard_outlined),
+                    selectedIcon: const Icon(Icons.space_dashboard),
+                    label: Text(_t('Resumen', 'Overview')),
+                  ),
+                  NavigationRailDestination(
+                    icon: const Icon(Icons.schedule_outlined),
+                    selectedIcon: const Icon(Icons.schedule),
+                    label: Text(_t('Mis turnos', 'My shifts')),
+                  ),
+                  NavigationRailDestination(
+                    icon: const Icon(Icons.event_available_outlined),
+                    selectedIcon: const Icon(Icons.event_available),
+                    label: Text(_t('Ausencias', 'Time off')),
+                  ),
+                ],
+              ),
+            Expanded(
+              child: Column(
+                children: [
+                  _buildTopBar(),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                      child: _PortalNotice(message: _error!, isError: true),
+                    ),
+                  Expanded(
+                    child: _isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : RefreshIndicator(
+                            onRefresh: _refresh,
+                            child: _buildCurrentPage(),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
+              selectedIndex: _selectedPage,
+              onDestinationSelected: (index) {
+                setState(() => _selectedPage = index);
+              },
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.space_dashboard_outlined),
+                  selectedIcon: const Icon(Icons.space_dashboard),
+                  label: _t('Resumen', 'Overview'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.schedule_outlined),
+                  selectedIcon: const Icon(Icons.schedule),
+                  label: _t('Turnos', 'Shifts'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.event_available_outlined),
+                  selectedIcon: const Icon(Icons.event_available),
+                  label: _t('Ausencias', 'Time off'),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildTopBar() {
+    final firstName = (_user?['full_name'] as String? ?? '').split(' ').first;
+    final compact = MediaQuery.sizeOf(context).width < 440;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 14 : 24,
+        14,
+        compact ? 12 : 20,
+        12,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _t('Hola, $firstName', 'Hello, $firstName'),
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: const Color(0xFF193A33),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  _t(
+                    'Tu espacio personal de trabajo',
+                    'Your personal work space',
+                  ),
+                  style: const TextStyle(color: Color(0xFF687A73)),
+                ),
+              ],
+            ),
+          ),
+          if (!compact)
+            IconButton(
+              tooltip: _t('Actualizar', 'Refresh'),
+              onPressed: _isLoading ? null : _refresh,
+              icon: const Icon(Icons.refresh),
+            ),
+          _LanguageSwitch(isEnglish: _isEnglish, onChanged: _setLanguage),
+          SizedBox(width: compact ? 2 : 8),
+          IconButton(
+            tooltip: _t('Cerrar sesión', 'Sign out'),
+            onPressed: _signOut,
+            icon: const Icon(Icons.logout),
+            visualDensity: compact
+                ? VisualDensity.compact
+                : VisualDensity.standard,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCurrentPage() => switch (_selectedPage) {
+    0 => _buildOverview(),
+    1 => _buildShiftsPage(),
+    _ => _buildLeavePage(),
+  };
+
+  Widget _buildOverview() {
+    final totalHours = _shifts.fold<double>(
+      0,
+      (total, shift) =>
+          total + ((shift['hours_worked'] as num?)?.toDouble() ?? 0),
+    );
+    final pendingRequests = _leaveRequests
+        .where((request) => request['status'] == 'pending')
+        .length;
+    final recentShifts = _shifts.take(3).toList();
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 32),
+      children: [
+        _WelcomeCard(
+          name: (_user?['full_name'] as String? ?? '').split(' ').first,
+          isEnglish: _isEnglish,
+          onRequestLeave: _newLeaveRequest,
+        ),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            _MetricCard(
+              icon: Icons.schedule,
+              title: _t('Turnos registrados', 'Recorded shifts'),
+              value: '${_shifts.length}',
+              caption: _t('Últimos 100 registros', 'Latest 100 records'),
+            ),
+            _MetricCard(
+              icon: Icons.timelapse,
+              title: _t('Horas en la lista', 'Hours in this list'),
+              value: totalHours.toStringAsFixed(2),
+              caption: _t('Horas registradas', 'Recorded hours'),
+            ),
+            _MetricCard(
+              icon: Icons.event_note_outlined,
+              title: _t('Solicitudes pendientes', 'Pending requests'),
+              value: '$pendingRequests',
+              caption: _t('En revisión', 'Awaiting review'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 26),
+        _SectionHeading(
+          title: _t('Actividad reciente', 'Recent activity'),
+          subtitle: _t(
+            'Tus turnos más recientes por sucursal.',
+            'Your latest shifts by work location.',
+          ),
+          actionLabel: _t('Ver turnos', 'View shifts'),
+          onAction: () => setState(() => _selectedPage = 1),
+        ),
+        const SizedBox(height: 10),
+        if (recentShifts.isEmpty)
+          _EmptyCard(
+            icon: Icons.schedule_outlined,
+            title: _t('Todavía no hay turnos', 'No shifts yet'),
+            message: _t(
+              'Cuando registres tu primer turno aparecerá aquí.',
+              'Your shifts will appear here after your first clock-in.',
+            ),
+          )
+        else
+          ...recentShifts.map(_shiftCard),
+        const SizedBox(height: 24),
+        _SectionHeading(
+          title: _t('Tus ubicaciones', 'Your locations'),
+          subtitle: _t(
+            'Sucursales asociadas a tu perfil.',
+            'Work locations assigned to your profile.',
+          ),
+        ),
+        const SizedBox(height: 10),
+        ..._locations.map(_locationCard),
+      ],
+    );
+  }
+
+  List<Map<String, dynamic>> get _locations =>
+      (_user?['locations'] as List? ?? const [])
+          .whereType<Map>()
+          .map(Map<String, dynamic>.from)
+          .toList();
+
+  Widget _buildShiftsPage() {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
+      children: [
+        _SectionHeading(
+          title: _t('Mis turnos', 'My shifts'),
+          subtitle: _t(
+            'Consulta tus entradas, salidas y horas registradas.',
+            'Review your clock-ins, clock-outs and recorded hours.',
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (_shifts.isEmpty)
+          _EmptyCard(
+            icon: Icons.schedule_outlined,
+            title: _t('No hay turnos registrados', 'No shifts recorded'),
+            message: _t(
+              'Tus turnos aparecerán aquí después de fichar.',
+              'Your shifts will appear here after you clock in.',
+            ),
+          )
+        else
+          ..._shifts.map(_shiftCard),
+      ],
+    );
+  }
+
+  Widget _shiftCard(Map<String, dynamic> shift) {
+    final isOpen = shift['clocked_out_at_utc'] == null;
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xFFE3EBE7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _SoftIcon(icon: Icons.storefront_outlined, small: true),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    shift['location_name'] as String? ?? '',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                _StatusBadge(
+                  status: isOpen ? 'open' : 'closed',
+                  label: isOpen
+                      ? _t('En curso', 'In progress')
+                      : _t('Completado', 'Completed'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 26,
+              runSpacing: 12,
+              children: [
+                _DetailItem(
+                  label: _t('Entrada', 'Clock-in'),
+                  value: shift['clocked_in_at_local'] as String? ?? '—',
+                  icon: Icons.login,
+                ),
+                _DetailItem(
+                  label: _t('Salida', 'Clock-out'),
+                  value:
+                      shift['clocked_out_at_local'] as String? ??
+                      _t('Turno abierto', 'Still clocked in'),
+                  icon: Icons.logout,
+                ),
+                _DetailItem(
+                  label: _t('Horas', 'Hours'),
+                  value: '${shift['hours_worked']} h',
+                  icon: Icons.timelapse,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _locationCard(Map<String, dynamic> location) {
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE3EBE7)),
+      ),
+      child: ListTile(
+        leading: const _SoftIcon(icon: Icons.place_outlined, small: true),
+        title: Text(
+          location['name'] as String? ?? '',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(location['address'] as String? ?? ''),
+        trailing: const Icon(Icons.chevron_right, color: Color(0xFF81928A)),
+      ),
+    );
+  }
+
+  Widget _buildLeavePage() {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
+      children: [
+        _SectionHeading(
+          title: _t('Ausencias', 'Time off'),
+          subtitle: _t(
+            'Solicita vacaciones o una ausencia y consulta su estado.',
+            'Request time off and follow its status.',
+          ),
+          actionLabel: _t('Nueva solicitud', 'New request'),
+          onAction: _newLeaveRequest,
+        ),
+        const SizedBox(height: 14),
+        _PortalNotice(
+          message: _t(
+            'Para proteger tu privacidad, no incluyas información médica en las notas.',
+            'For your privacy, do not include medical details in notes.',
+          ),
+          isError: false,
+        ),
+        const SizedBox(height: 14),
+        if (_leaveRequests.isEmpty)
+          _EmptyCard(
+            icon: Icons.event_available_outlined,
+            title: _t('No tienes solicitudes', 'No requests yet'),
+            message: _t(
+              'Tus solicitudes aparecerán aquí.',
+              'Your requests will appear here.',
+            ),
+          )
+        else
+          ..._leaveRequests.map(_leaveRequestCard),
+      ],
+    );
+  }
+
+  Widget _leaveRequestCard(Map<String, dynamic> request) {
+    final status = request['status'] as String? ?? 'pending';
+    final startDate = request['start_date'] as String? ?? '';
+    final endDate = request['end_date'] as String? ?? '';
+    final partialStart = request['start_time'] as String?;
+    final partialEnd = request['end_time'] as String?;
+    final dateText = startDate == endDate
+        ? _formatDate(startDate)
+        : '${_formatDate(startDate)} — ${_formatDate(endDate)}';
+    final partialText = partialStart == null || partialEnd == null
+        ? _t('Día completo', 'Full day')
+        : '${partialStart.substring(0, 5)} — ${partialEnd.substring(0, 5)}';
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xFFE3EBE7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _leaveTypeLabel(request['leave_type'] as String? ?? ''),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                _StatusBadge(status: status, label: _leaveStatusLabel(status)),
+                if (status == 'pending')
+                  PopupMenuButton<String>(
+                    tooltip: _t('Acciones', 'Actions'),
+                    onSelected: (_) => _cancelLeaveRequest(request),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'withdraw',
+                        child: Text(
+                          _t('Retirar solicitud', 'Withdraw request'),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              '$dateText · $partialText',
+              style: const TextStyle(color: Color(0xFF35564C)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              request['location_name'] as String? ?? '',
+              style: const TextStyle(color: Color(0xFF687A73), fontSize: 13),
+            ),
+            if ((request['reason'] as String?)?.isNotEmpty == true) ...[
+              const SizedBox(height: 10),
+              Text(request['reason'] as String),
+            ],
+            if (request['decision_note'] is String &&
+                (request['decision_note'] as String).isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(
+                '${_t('Nota del revisor', 'Reviewer note')}: ${request['decision_note']}',
+                style: const TextStyle(color: Color(0xFF687A73)),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _leaveTypeLabel(String type) => switch (type) {
+    'vacation' => _t('Vacaciones', 'Vacation'),
+    'sick' => _t('Enfermedad', 'Sick leave'),
+    _ => _t('Otra ausencia', 'Other time off'),
+  };
+
+  String _leaveStatusLabel(String status) => switch (status) {
+    'approved' => _t('Aprobada', 'Approved'),
+    'rejected' => _t('Rechazada', 'Declined'),
+    'withdrawn' => _t('Retirada', 'Withdrawn'),
+    _ => _t('Pendiente', 'Pending'),
+  };
+
+  String _formatDate(String value) {
+    final date = DateTime.tryParse(value);
+    if (date == null) return value;
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+}
+
+class _Brand extends StatelessWidget {
+  const _Brand({this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: compact ? 38 : 44,
+          height: compact ? 38 : 44,
+          decoration: BoxDecoration(
+            color: const Color(0xFFDCEFE8),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(Icons.schedule, color: Color(0xFF176B58)),
+        ),
+        if (!compact) ...[
+          const SizedBox(width: 12),
+          const Text(
+            'PUNCH',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 2,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _LanguageSwitch extends StatelessWidget {
+  const _LanguageSwitch({required this.isEnglish, required this.onChanged});
+
+  final bool isEnglish;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<bool>(
+      segments: const [
+        ButtonSegment(value: false, label: Text('ES')),
+        ButtonSegment(value: true, label: Text('EN')),
+      ],
+      selected: {isEnglish},
+      showSelectedIcon: false,
+      onSelectionChanged: (selection) => onChanged(selection.first),
+      style: SegmentedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+      ),
+    );
+  }
+}
+
+class _SoftIcon extends StatelessWidget {
+  const _SoftIcon({required this.icon, this.small = false});
+
+  final IconData icon;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: small ? 40 : 54,
+      height: small ? 40 : 54,
+      decoration: BoxDecoration(
+        color: const Color(0xFFDCEFE8),
+        borderRadius: BorderRadius.circular(small ? 13 : 17),
+      ),
+      child: Icon(icon, color: const Color(0xFF176B58), size: small ? 20 : 27),
+    );
+  }
+}
+
+class _WelcomeCard extends StatelessWidget {
+  const _WelcomeCard({
+    required this.name,
+    required this.isEnglish,
+    required this.onRequestLeave,
+  });
+
+  final String name;
+  final bool isEnglish;
+  final VoidCallback onRequestLeave;
+
+  String t(String spanish, String english) => isEnglish ? english : spanish;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(28),
+      decoration: BoxDecoration(
+        color: const Color(0xFF123B34),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 18,
+        runSpacing: 18,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 590),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t('Hola, $name 👋', 'Hello, $name 👋'),
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  t(
+                    'Aquí tienes un resumen claro de tu actividad y tus solicitudes.',
+                    'Here is a clear overview of your activity and requests.',
+                  ),
+                  style: const TextStyle(color: Color(0xFFD4E5DF), height: 1.5),
+                ),
+              ],
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: onRequestLeave,
+            icon: const Icon(Icons.add),
+            label: Text(t('Solicitar ausencia', 'Request time off')),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFB7E2D3),
+              foregroundColor: const Color(0xFF123B34),
+              minimumSize: const Size(190, 48),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.caption,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 235,
+      child: Card(
+        elevation: 0,
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFFE3EBE7)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(17),
+          child: Row(
+            children: [
+              _SoftIcon(icon: icon, small: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      value,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: const Color(0xFF193A33),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Color(0xFF35564C),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      caption,
+                      style: const TextStyle(
+                        color: Color(0xFF81928A),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 16,
+      runSpacing: 10,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: const Color(0xFF193A33),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                style: const TextStyle(color: Color(0xFF687A73), height: 1.4),
+              ),
+            ],
+          ),
+        ),
+        if (actionLabel != null && onAction != null)
+          OutlinedButton.icon(
+            onPressed: onAction,
+            icon: const Icon(Icons.arrow_forward),
+            label: Text(actionLabel!),
+          ),
+      ],
+    );
+  }
+}
+
+class _DetailItem extends StatelessWidget {
+  const _DetailItem({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 205,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: const Color(0xFF176B58)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Color(0xFF687A73),
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge({required this.status, required this.label});
+
+  final String status;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (status) {
+      'approved' || 'closed' => const Color(0xFF176B58),
+      'rejected' => const Color(0xFFA44237),
+      'withdrawn' => const Color(0xFF697771),
+      _ => const Color(0xFF9A641E),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _PortalNotice extends StatelessWidget {
+  const _PortalNotice({required this.message, required this.isError});
+
+  final String message;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = isError
+        ? const Color(0xFF8A352C)
+        : const Color(0xFF245E4C);
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: isError ? const Color(0xFFFFECE9) : const Color(0xFFEAF4EF),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Text(message, style: TextStyle(color: foreground, height: 1.4)),
+    );
+  }
+}
+
+class _EmptyCard extends StatelessWidget {
+  const _EmptyCard({
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(30),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE3EBE7)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: const Color(0xFF176B58), size: 34),
+          const SizedBox(height: 12),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Color(0xFF687A73), height: 1.4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PasswordChange {
+  const _PasswordChange(this.currentPassword, this.newPassword);
+
+  final String currentPassword;
+  final String newPassword;
+}
+
+class _PasswordChangeDialog extends StatefulWidget {
+  const _PasswordChangeDialog({required this.isEnglish});
+
+  final bool isEnglish;
+
+  @override
+  State<_PasswordChangeDialog> createState() => _PasswordChangeDialogState();
+}
+
+class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
+  final _current = TextEditingController();
+  final _new = TextEditingController();
+  final _confirm = TextEditingController();
+  String? _error;
+
+  String t(String es, String en) => widget.isEnglish ? en : es;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _new.dispose();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_current.text.isEmpty) {
+      setState(
+        () => _error = t(
+          'Ingresa la contraseña temporal.',
+          'Enter your temporary password.',
+        ),
+      );
+      return;
+    }
+    if (_new.text.length < 12) {
+      setState(
+        () => _error = t(
+          'Usa al menos 12 caracteres.',
+          'Use at least 12 characters.',
+        ),
+      );
+      return;
+    }
+    if (_new.text != _confirm.text) {
+      setState(
+        () => _error = t(
+          'Las contraseñas no coinciden.',
+          'Passwords do not match.',
+        ),
+      );
+      return;
+    }
+    Navigator.pop(context, _PasswordChange(_current.text, _new.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(t('Cambiar contraseña', 'Change password')),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _current,
+              autofocus: true,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: t('Contraseña temporal', 'Temporary password'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _new,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: t(
+                  'Nueva contraseña (12+ caracteres)',
+                  'New password (12+ characters)',
+                ),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _confirm,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: t(
+                  'Confirmar nueva contraseña',
+                  'Confirm new password',
+                ),
+                border: const OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _error!,
+                  style: const TextStyle(color: Color(0xFF9A3E32)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('Cancelar', 'Cancel')),
+        ),
+        FilledButton(onPressed: _submit, child: Text(t('Guardar', 'Save'))),
+      ],
+    );
+  }
+}
+
+class _LeaveDraft {
+  const _LeaveDraft({
+    required this.locationId,
+    required this.leaveType,
+    required this.startDate,
+    required this.endDate,
+    required this.startTime,
+    required this.endTime,
+    required this.reason,
+  });
+
+  final int locationId;
+  final String leaveType;
+  final String startDate;
+  final String endDate;
+  final String? startTime;
+  final String? endTime;
+  final String? reason;
+}
+
+class _LeaveRequestDialog extends StatefulWidget {
+  const _LeaveRequestDialog({required this.locations, required this.isEnglish});
+
+  final List<Map<String, dynamic>> locations;
+  final bool isEnglish;
+
+  @override
+  State<_LeaveRequestDialog> createState() => _LeaveRequestDialogState();
+}
+
+class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
+  final _reason = TextEditingController();
+  late int _locationId = widget.locations.first['id'] as int;
+  String _type = 'vacation';
+  DateTime? _startDate;
+  DateTime? _endDate;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
+  bool _partialDay = false;
+  String? _error;
+
+  bool get _isEnglish => widget.isEnglish;
+  String t(String es, String en) => _isEnglish ? en : es;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  String _dateLabel(DateTime? date) {
+    if (date == null) return t('Seleccionar fecha', 'Select date');
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+  String _timeLabel(TimeOfDay? time) {
+    if (time == null) return t('Elegir hora', 'Choose time');
+    return '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _pickDate({required bool start}) async {
+    final initial = start
+        ? (_startDate ?? DateTime.now())
+        : (_endDate ?? _startDate ?? DateTime.now());
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      locale: Locale(_isEnglish ? 'en' : 'es'),
+    );
+    if (date == null) return;
+    setState(() {
+      if (start) {
+        _startDate = date;
+        if (_endDate == null || _endDate!.isBefore(date)) _endDate = date;
+      } else {
+        _endDate = date;
+      }
+      _error = null;
+    });
+  }
+
+  Future<void> _pickTime({required bool start}) async {
+    final time = await showTimePicker(
+      context: context,
+      initialTime: start
+          ? (_startTime ?? const TimeOfDay(hour: 9, minute: 0))
+          : (_endTime ?? const TimeOfDay(hour: 17, minute: 0)),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (time == null) return;
+    setState(() {
+      if (start) {
+        _startTime = time;
+      } else {
+        _endTime = time;
+      }
+      _error = null;
+    });
+  }
+
+  int _minutes(TimeOfDay time) => time.hour * 60 + time.minute;
+
+  String _dateValue(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  String _timeValue(TimeOfDay time) =>
+      '${time.hour.toString().padLeft(2, '0')}:'
+      '${time.minute.toString().padLeft(2, '0')}';
+
+  void _submit() {
+    if (_startDate == null || _endDate == null) {
+      setState(() => _error = t('Selecciona las fechas.', 'Select the dates.'));
+      return;
+    }
+    if (_endDate!.isBefore(_startDate!)) {
+      setState(
+        () => _error = t(
+          'La fecha final debe ser posterior.',
+          'End date must be after start date.',
+        ),
+      );
+      return;
+    }
+    if (_partialDay) {
+      if (_startDate != _endDate) {
+        setState(
+          () => _error = t(
+            'Una solicitud parcial debe ser de un solo día.',
+            'A partial-day request must be for one day.',
+          ),
+        );
+        return;
+      }
+      if (_startTime == null || _endTime == null) {
+        setState(
+          () => _error = t(
+            'Selecciona las horas de inicio y fin.',
+            'Select start and end times.',
+          ),
+        );
+        return;
+      }
+      if (_minutes(_endTime!) <= _minutes(_startTime!)) {
+        setState(
+          () => _error = t(
+            'La hora de fin debe ser posterior.',
+            'End time must be later.',
+          ),
+        );
+        return;
+      }
+    }
+
+    Navigator.pop(
+      context,
+      _LeaveDraft(
+        locationId: _locationId,
+        leaveType: _type,
+        startDate: _dateValue(_startDate!),
+        endDate: _dateValue(_endDate!),
+        startTime: _partialDay ? _timeValue(_startTime!) : null,
+        endTime: _partialDay ? _timeValue(_endTime!) : null,
+        reason: _reason.text.trim().isEmpty ? null : _reason.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(t('Nueva solicitud', 'New request')),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _type,
+                decoration: InputDecoration(
+                  labelText: t('Tipo de ausencia', 'Request type'),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'vacation',
+                    child: Text(t('Vacaciones', 'Vacation')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'sick',
+                    child: Text(t('Enfermedad', 'Sick leave')),
+                  ),
+                  DropdownMenuItem(
+                    value: 'other',
+                    child: Text(t('Otra ausencia', 'Other time off')),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _type = value);
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: _locationId,
+                decoration: InputDecoration(
+                  labelText: t('Sucursal para revisión', 'Location for review'),
+                ),
+                items: widget.locations
+                    .map(
+                      (location) => DropdownMenuItem<int>(
+                        value: location['id'] as int,
+                        child: Text(location['name'] as String),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => _locationId = value);
+                },
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => _pickDate(start: true),
+                icon: const Icon(Icons.calendar_today_outlined),
+                label: Text('${t('Desde', 'From')}: ${_dateLabel(_startDate)}'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _pickDate(start: false),
+                icon: const Icon(Icons.event_outlined),
+                label: Text(
+                  '${t('Hasta', 'Through')}: ${_dateLabel(_endDate)}',
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _partialDay,
+                title: Text(t('Solo parte del día', 'Part of a day')),
+                subtitle: Text(t('Para una sola fecha', 'For one date')),
+                onChanged: (value) {
+                  setState(() {
+                    _partialDay = value;
+                    if (value && _startDate != null) _endDate = _startDate;
+                    if (!value) {
+                      _startTime = null;
+                      _endTime = null;
+                    }
+                  });
+                },
+              ),
+              if (_partialDay) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _pickTime(start: true),
+                        child: Text(
+                          '${t('Inicio', 'Start')}: ${_timeLabel(_startTime)}',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _pickTime(start: false),
+                        child: Text(
+                          '${t('Fin', 'End')}: ${_timeLabel(_endTime)}',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              TextField(
+                controller: _reason,
+                maxLength: 500,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: t('Nota (opcional)', 'Note (optional)'),
+                  hintText: t(
+                    'No incluyas información médica.',
+                    'Do not include medical details.',
+                  ),
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Color(0xFF9A3E32)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('Cancelar', 'Cancel')),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(t('Enviar solicitud', 'Submit request')),
+        ),
+      ],
+    );
+  }
+}

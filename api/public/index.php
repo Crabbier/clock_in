@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__) . '/src/clock.php';
+require dirname(__DIR__) . '/src/leave.php';
+require dirname(__DIR__) . '/src/employee.php';
+require dirname(__DIR__) . '/src/admin.php';
+
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store');
+header('Referrer-Policy: no-referrer');
+
+try {
+    configure_cors();
+    if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+
+    $path = request_path();
+    $employeeResponse = handle_employee_request($path, $_SERVER['REQUEST_METHOD']);
+    if ($employeeResponse !== null) {
+        send_json($employeeResponse['body'], $employeeResponse['status']);
+        exit;
+    }
+
+    $adminResponse = handle_admin_request($path, $_SERVER['REQUEST_METHOD']);
+    if ($adminResponse !== null) {
+        send_json($adminResponse['body'], $adminResponse['status']);
+        exit;
+    }
+
+    if ($path === '/health' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+        database()->query('SELECT 1');
+        send_json(['status' => 'ok']);
+        exit;
+    }
+
+    if ($path === '/clock-events' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        send_json(record_clock_event(read_json_request()), 201);
+        exit;
+    }
+
+    if ($path === '/health' || $path === '/clock-events') {
+        throw new ApiException(405, 'method_not_allowed', 'This method is not allowed.');
+    }
+    throw new ApiException(404, 'not_found', 'The requested API endpoint was not found.');
+} catch (ApiException $error) {
+    send_json([
+        'error' => $error->errorCode,
+        'message' => $error->getMessage(),
+    ], $error->status);
+} catch (Throwable $error) {
+    error_log((string) $error);
+    send_json([
+        'error' => 'internal_error',
+        'message' => 'The server could not complete the request. Please try again later.',
+    ], 500);
+}
