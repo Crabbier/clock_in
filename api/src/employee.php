@@ -55,6 +55,12 @@ function handle_employee_request(string $path, string $method): ?array
             'body' => ['shifts' => list_employee_shifts((int) $account['employee_id'])],
         ];
     }
+    if ($path === '/employee/calendar' && $method === 'GET') {
+        return [
+            'status' => 200,
+            'body' => employee_calendar((int) $account['employee_id']),
+        ];
+    }
     if ($path === '/employee/leave-requests' && $method === 'GET') {
         return [
             'status' => 200,
@@ -184,13 +190,22 @@ function authenticate_employee(): array
 function employee_user_payload(array $account, bool $mustChangePassword): array
 {
     $query = database()->prepare(
-        'SELECT l.id, l.name, l.address, l.timezone
+        'SELECT l.id, l.name, l.address, l.timezone, l.jurisdiction
          FROM employee_locations AS el
          INNER JOIN locations AS l ON l.id = el.location_id
          WHERE el.employee_id = :employee_id AND l.is_active = 1
          ORDER BY l.name'
     );
     $query->execute(['employee_id' => $account['employee_id']]);
+    $currentDate = (new DateTimeImmutable(
+        'now',
+        new DateTimeZone('America/Toronto')
+    ))->format('Y-m-d');
+    $compensation = active_employee_compensation(
+        (int) $account['employee_id'],
+        $currentDate
+    );
+
     return [
         'id' => (int) $account['employee_id'],
         'full_name' => $account['full_name'],
@@ -202,9 +217,19 @@ function employee_user_payload(array $account, bool $mustChangePassword): array
                 'name' => $location['name'],
                 'address' => $location['address'],
                 'timezone' => $location['timezone'],
+                'jurisdiction' => $location['jurisdiction'],
             ],
             $query->fetchAll()
         ),
+        'compensation' => $compensation === null
+            ? null
+            : [
+                'compensation_type' => $compensation['compensation_type'],
+                'gross_amount' => $compensation['gross_amount'],
+                'hourly_equivalent' => $compensation['hourly_equivalent'],
+                'standard_weekly_hours' => $compensation['standard_weekly_hours'],
+                'currency' => 'CAD',
+            ],
     ];
 }
 

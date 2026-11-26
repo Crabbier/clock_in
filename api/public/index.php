@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__) . '/src/holidays.php';
 require dirname(__DIR__) . '/src/clock.php';
 require dirname(__DIR__) . '/src/leave.php';
+require dirname(__DIR__) . '/src/scheduling.php';
 require dirname(__DIR__) . '/src/employee.php';
 require dirname(__DIR__) . '/src/admin.php';
 
@@ -23,6 +25,12 @@ try {
     $employeeResponse = handle_employee_request($path, $_SERVER['REQUEST_METHOD']);
     if ($employeeResponse !== null) {
         send_json($employeeResponse['body'], $employeeResponse['status']);
+        exit;
+    }
+
+    $schedulingResponse = handle_scheduling_admin_request($path, $_SERVER['REQUEST_METHOD']);
+    if ($schedulingResponse !== null) {
+        send_json($schedulingResponse['body'], $schedulingResponse['status']);
         exit;
     }
 

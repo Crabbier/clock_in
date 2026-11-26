@@ -20,11 +20,20 @@ REST API and MySQL/MariaDB.
   withdrawals are stored in an audit history.
 - Employee portal accounts are provisioned by admins with a one-time temporary
   password and a required password change at first sign-in.
+- Employees can view a bilingual 90-day calendar with recurring schedules,
+  special shifts, actual attendance, approved/pending leave, and jurisdiction
+  holidays. Admins can maintain effective-dated gross hourly/annual pay,
+  weekly schedules, special shifts, and payroll reference totals.
+- Work locations select one of Canada's provinces/territories or federal
+  jurisdiction to source statutory holidays. Worked-holiday amounts are
+  preliminary estimates with explicit review flags, not payroll-ready
+  entitlements.
 - MySQL schema, upgrade migration, CLI account setup, PIN hashing, UTC records,
   request validation, and rate limiting.
 
-Payroll calculations, payroll exports, and CRA remittances are not implemented.
-This is not a complete payroll system.
+CRA remittances, tax deductions, overtime calculations, collective agreements,
+and special-industry exemptions are not implemented. This is not a complete
+payroll system.
 
 ## Flutter app
 
@@ -123,14 +132,25 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 6. Sign in, create each work location by entering its address and selecting
    **Obtener coordenadas**. The portal looks up the location with OpenStreetMap
    and uses default geofence settings of a 500 m radius and 100 m maximum GPS
-   accuracy. The time zone defaults to `America/Toronto`. Then add employees and
-   assign them to one or more active locations. Employee PINs are shown once
-   after creation.
+   accuracy. The time zone defaults to `America/Toronto`; choose the correct
+   employment jurisdiction for each location. Then add employees and assign
+   them to one or more active locations. Employee PINs are shown once after
+   creation.
 7. From the employee list, create a portal account for a test employee. The
    generated temporary password is shown once; deliver it securely. On first
    sign-in the employee must set a personal password. The portal does not send
    email or offer self-service password recovery; an admin can issue a new
    temporary password.
+8. Use **Editar perfil, pago y horario** in an employee's actions to enter their
+   hire date, compensation, and effective-dated weekly schedule. Use
+   **Programar turno especial** for one-off shifts, and **Importar historial de
+   nómina** to paste historical gross-pay totals for holiday estimates.
+
+The schedule uses the location's time zone and subtracts the configured unpaid
+break from weekly paid hours. Keep the start/end times on the same local day.
+The annual salary is gross CAD; the equivalent hourly amount used for a
+preliminary holiday estimate is annual salary divided by scheduled weekly hours
+and 52.
 
 ### HostGator deployment
 
@@ -143,7 +163,12 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 3. If you already have the multi-location database, import
    `api/database/migrate_employee_portal.sql` once. On a new database, these
    tables are already included in `schema.sql`; do not run the migration there.
-4. Keep the existing API `config.php`, and add/update its top-level `base_path`
+4. If they have not already been applied, run the existing
+   `migrate_multi_location.sql` and `migrate_employee_portal.sql` migrations in
+   that order. Then import `api/database/migrate_employee_scheduling.sql` once.
+   For a new database, all tables and columns are already in `schema.sql`; do
+   not import any migrations there. Do not rerun a migration already applied.
+5. Keep the existing API `config.php`, and add/update its top-level `base_path`
    to match the URL path that reaches `public/index.php`. For the current setup:
 
    ```php
@@ -153,10 +178,10 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
    Set `security.allowed_origin` to `https://mysite.com` (origin only, no path).
    `config.example.php` is a template; do not overwrite the real database
    credentials or secrets.
-5. Upload the updated API files, including `src/employee.php`, `src/leave.php`,
-   the updated `src/admin.php` and `public/index.php`, and
-   `database/migrate_employee_portal.sql`.
-6. Upload the **entire** `api` folder to a private directory such as
+6. Upload the updated API files, including `src/holidays.php`,
+   `src/scheduling.php`, `src/admin.php`, `src/employee.php`,
+   `public/index.php`, and `database/migrate_employee_scheduling.sql`.
+7. Upload the **entire** `api` folder to a private directory such as
    `/home/CPANEL_USER/clock-api`, so the resulting layout is:
 
    ```text
@@ -169,6 +194,7 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
        schema.sql
        migrate_multi_location.sql
        migrate_employee_portal.sql
+       migrate_employee_scheduling.sql
      public/
        .htaccess
        index.php
@@ -178,7 +204,9 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
        bootstrap.php
        clock.php
        employee.php
+       holidays.php
        leave.php
+       scheduling.php
    ```
 
    Ideally keep `config.php`, `src/`, `bin/`, and `database/` outside the public
@@ -188,7 +216,7 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
    to configuration and private files while PHP can still include them.
    Confirm with HostGator that Apache honors these rules; do not expose private
    configuration or source files.
-7. To create the first administrator, use HostGator SSH from the API directory.
+8. To create the first administrator, use HostGator SSH from the API directory.
    Enter the password without echoing or placing it in shell history:
 
    ```sh
@@ -207,10 +235,10 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
    unset MANAGER_PASSWORD
    ```
 
-8. Enable HTTPS and verify
+9. Enable HTTPS and verify
    `https://mysite.com/new_app/clock_in/api/public/health` returns
    `{"status":"ok"}`.
-9. Build the admin portal for the current site path and upload the contents of
+10. Build the admin portal for the current site path and upload the contents of
    `build/web/` to `/new_app/clock_in/admin/`:
 
    ```powershell
@@ -222,14 +250,15 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 
    A web-server rewrite should serve Flutter's `index.html` for the admin app
    path.
-10. Sign into the admin portal. Create locations first, then assign employees to
+11. Sign into the admin portal. Create locations first, choose the correct
+   employment jurisdiction for each location, then assign employees to
    their permitted active locations. The API matches device GPS to the nearest
    assigned geofence and requires clock-out at the same location.
-11. From **Empleados → Acceso al portal**, set an email for each employee who
+12. From **Empleados → Acceso al portal**, set an email for each employee who
     needs self-service access. Share the one-time temporary password securely;
     employees create their personal password at first sign-in. Admins can reset
     access from the same menu.
-12. Build the employee portal separately and upload the contents of
+13. Build the employee portal separately and upload the contents of
     `build/web/` to `/new_app/clock_in/employee/`:
 
     ```powershell
@@ -241,7 +270,7 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 
     Each web build replaces `build/web/`; upload one build before starting the
     next one.
-13. Existing employees from the earlier single-location schema have no location
+14. Existing employees from the earlier single-location schema have no location
    assignments. Assign them in the employee panel before they can clock in.
    Existing shifts have a `NULL` location; admins can review and close old open
    shifts using an audited shift correction. If **all** existing shifts belong
@@ -254,6 +283,33 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
    ```
 
    Do not run this backfill if historical shifts came from different locations.
+15. In **Editar perfil, pago y horario**, enter a real hire date, pay type and
+   gross amount, weekly hours, vacation-pay percentage, and the date the pay
+   and recurring schedule take effect. For each scheduled weekday, select its
+   branch and set start, end, and unpaid break. Weekly paid hours must match the
+   selected schedule. Schedule history is retained when a new effective date
+   is saved.
+16. Use **Programar turno especial** for a dated one-off shift. A special shift
+   replaces the recurring shift at the same branch and on the same date.
+   Approved leave remains visible alongside a conflicting shift so it can be
+   reviewed.
+17. For holiday calculations, use **Importar historial de nómina** and paste
+   one row per non-overlapping payroll period in this CSV format:
+
+   ```csv
+   period_start,period_end,regular_wages,vacation_pay,paid_days
+   2026-10-05,2026-10-18,1600.00,64.00,10
+   ```
+
+   Wages should be in CAD, exclude overtime and commissions, and include only
+   the period's regular gross wages. Incomplete history or unresolved eligibility
+   conditions are flagged for review in the employee calendar.
+
+If Flutter reports permission errors while building from a OneDrive-synced
+directory, copy/clone the project to a normal local directory such as
+`C:\src\Clock-In-Clock-Out`, then run `flutter pub get` and build from there.
+For visual verification, run `flutter analyze` and `flutter test` before
+uploading each web artifact.
 
 ## API
 
@@ -270,6 +326,15 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 - `GET /admin/shifts`, `PATCH /admin/shifts/{id}`,
   `GET /admin/shifts/{id}/adjustments` — review shifts and record auditable
   timestamp corrections with a required reason.
+- `GET /admin/employees/{id}/employment`,
+  `PUT /admin/employees/{id}/employment` — edit the employee profile, portal
+  email, location assignments, effective-dated compensation, and weekly schedule
+  (admin role only).
+- `GET/POST /admin/employees/{id}/pay-history` — review or add historical payroll
+  period totals for preliminary statutory-holiday estimates (admin role only).
+- `POST /admin/employees/{id}/special-shifts`,
+  `PATCH /admin/employees/{id}/special-shifts/{shiftId}` — schedule or cancel a
+  one-off shift. Managers are limited to employees and locations they manage.
 - `POST /admin/employees/{id}/portal-account` and
   `POST /admin/employees/{id}/portal-account/password-reset` — provision
   employee portal access and issue a one-time password (admin role only).
@@ -282,6 +347,10 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 - `GET /employee/shifts`, `GET/POST /employee/leave-requests`, and
   `POST /employee/leave-requests/{id}/cancel` — employee-owned data and
   requests. A pending request may be withdrawn by its owner.
+- `GET /employee/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD` — returns recurring
+  schedule instances, special shifts, actual attendance, leave, jurisdiction
+  holidays, employee gross compensation, and holiday-pay estimates for up to
+  121 calendar days.
 
 The request body for clock events is:
 
@@ -312,6 +381,51 @@ Overlapping pending or approved requests are rejected. The optional note is
 limited to 500 characters; employees are told not to include medical details.
 Approval, rejection, and employee withdrawal events are stored for audit.
 
+## Scheduling and holiday-pay estimates
+
+The admin employee editor keeps gross compensation and weekly schedule versions
+with effective dates. Hourly rates and annual salary are stored in CAD; salary
+is shown in the employee portal as gross only. Weekly recurring shifts are
+location-specific, and schedules cannot cross midnight in this release.
+Special shifts can be added for one date and can replace a recurring shift at
+the same branch/date. The employee calendar shows 30 days of recent history
+plus the next 90 days, including holidays and pending/approved absences.
+
+Each location carries an employment jurisdiction. The calendar uses government
+holiday calendars/rules for the selected province/territory or federal
+jurisdiction. Quebec locations must also select Good Friday or Easter Monday.
+Holiday estimates use stored regular wages, vacation pay, paid days, work hours,
+and configured compensation. Missing lookback data, eligibility conditions,
+holiday-choice agreements, and less common territorial rules are explicitly
+flagged as **Requires review**. Unpaid breaks are not recorded during clock-in;
+actual-shift estimates therefore flag elapsed-time estimates for review.
+
+These are preliminary estimates, not an approved payroll calculation. The
+current app does not import a complete payroll ledger, calculate overtime or
+tax, account for commissions, union agreements, or industry/job exemptions, or
+fully resolve every substitution/eligibility exception. Check each estimate
+against the linked official rule and have an Ontario/Canadian payroll
+professional validate the result before using it for payment or remittance.
+
+The holiday rule references currently used include the official guidance from
+[Ontario](https://www.ontario.ca/document/your-guide-employment-standards-act-0/public-holidays),
+[Quebec](https://www.cnesst.gouv.qc.ca/en/working-conditions/leave/statutory-holidays),
+[British Columbia](https://www.gov.bc.ca/gov/content/employment-business/employment-standards-advice/employment-standards/statutory-holidays),
+[Alberta](https://www.alberta.ca/alberta-general-holidays),
+[Manitoba](https://www.gov.mb.ca/labour/standards/print,doc,gen-holidays-after-april-30-07,factsheet.html),
+[Saskatchewan](https://www.saskatchewan.ca/business/employment-standards/public-statutory-holidays/paying-employees-for-public-holidays),
+[Nova Scotia](https://novascotia.ca/lae/employmentrights/holidaypay.asp),
+[New Brunswick](https://www.gnb.ca/en/topic/jobs-workplaces/labour-market-workforce/employment-standards/holiday-vacation.html),
+[Prince Edward Island](https://www.princeedwardisland.ca/en/information/workforce-and-advanced-learning/paid-holidays),
+[Newfoundland and Labrador](https://www.gov.nl.ca/gs/files/Your-Rights-At-Work.pdf),
+[Northwest Territories](https://www.ece.gov.nt.ca/sites/ece/files/resources/2025-09_-employment_standards_fact_sheet.pdf),
+[Nunavut](https://www.gov.nu.ca/sites/default/files/policies-legislations/2025-11/Labour_Standards_Act__2022_.pdf),
+[Yukon](https://yukon.ca/en/doing-business/employer-responsibilities/find-yukon-statutory-holiday),
+and [federally regulated workplaces](https://www.canada.ca/en/services/jobs/workplace/federal-labour-standards/vacations-holidays.html).
+The UI flags Newfoundland and Labrador and the territories for manual review
+because their holiday rules, eligible dates, or official guidance require
+additional jurisdiction-specific verification before payroll use.
+
 The shift list returns at most 100 records by default. Optional query parameters
 include `status=open|closed|all`, `location_id=<id>`, and `limit=1..200`.
 
@@ -332,6 +446,8 @@ php api/tests/distance_test.php
 php api/tests/location_match_test.php
 php api/tests/admin_validation_test.php
 php api/tests/leave_validation_test.php
+php api/tests/holidays_test.php
+php api/tests/scheduling_validation_test.php
 ```
 
 Run PHP syntax checks on the API files with:

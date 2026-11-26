@@ -99,6 +99,62 @@ class AdminApi {
     await _request('PATCH', 'admin/employees/$id', body: changes);
   }
 
+  Future<Map<String, dynamic>> employeeEmployment(int id) async {
+    return _request('GET', 'admin/employees/$id/employment');
+  }
+
+  Future<void> saveEmployeeEmployment(
+    int id,
+    Map<String, dynamic> employment,
+  ) async {
+    await _request('PUT', 'admin/employees/$id/employment', body: employment);
+  }
+
+  Future<List<Map<String, dynamic>>> employeePayHistory(int id) async {
+    final response = await _request('GET', 'admin/employees/$id/pay-history');
+    return _mapList(response['records']);
+  }
+
+  Future<int> importEmployeePayHistory(
+    int employeeId,
+    List<Map<String, dynamic>> records,
+  ) async {
+    final response = await _request(
+      'POST',
+      'admin/employees/$employeeId/pay-history',
+      body: {'records': records},
+    );
+    final count = response['records_imported'];
+    if (count is! num) {
+      throw const AdminApiException(
+        'The server returned an invalid payroll-history response.',
+      );
+    }
+    return count.toInt();
+  }
+
+  Future<void> createEmployeeSpecialShift(
+    int employeeId,
+    Map<String, dynamic> shift,
+  ) async {
+    await _request(
+      'POST',
+      'admin/employees/$employeeId/special-shifts',
+      body: shift,
+    );
+  }
+
+  Future<void> cancelEmployeeSpecialShift(
+    int employeeId,
+    int specialShiftId,
+  ) async {
+    await _request(
+      'PATCH',
+      'admin/employees/$employeeId/special-shifts/$specialShiftId',
+      body: const {'status': 'cancelled'},
+    );
+  }
+
   Future<String> resetEmployeePin(int id) async {
     final response = await _request('POST', 'admin/employees/$id/pin-reset');
     final pin = response['temporary_pin'];

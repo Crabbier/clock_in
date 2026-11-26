@@ -372,7 +372,8 @@ function assert_employee_access(array $user, int $employeeId): void
 function list_admin_locations(array $user): array
 {
     $sql = 'SELECT l.id, l.name, l.address, l.latitude, l.longitude,
-                   l.radius_meters, l.max_accuracy_meters, l.timezone, l.is_active
+                   l.radius_meters, l.max_accuracy_meters, l.timezone,
+                   l.jurisdiction, l.quebec_easter_holiday, l.is_active
             FROM locations AS l';
     $params = [];
     if ($user['role'] !== 'admin') {
@@ -397,6 +398,8 @@ function normalize_location(array $location): array
         'radius_meters' => (float) $location['radius_meters'],
         'max_accuracy_meters' => (float) $location['max_accuracy_meters'],
         'timezone' => $location['timezone'],
+        'jurisdiction' => $location['jurisdiction'],
+        'quebec_easter_holiday' => $location['quebec_easter_holiday'],
         'is_active' => (bool) $location['is_active'],
     ];
 }
@@ -416,8 +419,23 @@ function validate_location_data(array $payload): array
     $radius = (float) $payload['radius_meters'];
     $maxAccuracy = (float) $payload['max_accuracy_meters'];
     $timezone = $payload['timezone'] ?? 'America/Toronto';
+    $jurisdiction = $payload['jurisdiction'] ?? 'ON';
+    $quebecEasterHoliday = $payload['quebec_easter_holiday'] ?? 'good_friday';
+    $validJurisdictions = [
+        'ON', 'QC', 'BC', 'AB', 'MB', 'SK', 'NS', 'NB', 'PE', 'NL',
+        'NT', 'NU', 'YT', 'FE',
+    ];
     if (!is_string($timezone) || $name === '' || strlen($name) > 120 || $address === '' || strlen($address) > 255) {
         throw new ApiException(400, 'invalid_location', 'Enter a valid location name and address.');
+    }
+    if (!is_string($jurisdiction) || !in_array($jurisdiction, $validJurisdictions, true)) {
+        throw new ApiException(400, 'invalid_jurisdiction', 'Choose a supported Canadian employment jurisdiction.');
+    }
+    if (
+        !is_string($quebecEasterHoliday) ||
+        !in_array($quebecEasterHoliday, ['good_friday', 'easter_monday'], true)
+    ) {
+        throw new ApiException(400, 'invalid_jurisdiction', 'Choose Good Friday or Easter Monday for Quebec.');
     }
     if (
         !is_finite($latitude) ||
@@ -449,6 +467,8 @@ function validate_location_data(array $payload): array
         'radius_meters' => $radius,
         'max_accuracy_meters' => $maxAccuracy,
         'timezone' => $timezone,
+        'jurisdiction' => $jurisdiction,
+        'quebec_easter_holiday' => $quebecEasterHoliday,
     ];
 }
 
@@ -458,10 +478,11 @@ function create_location(array $payload): array
     $insert = database()->prepare(
         'INSERT INTO locations (
             name, address, latitude, longitude, radius_meters,
-            max_accuracy_meters, timezone
+            max_accuracy_meters, timezone, jurisdiction, quebec_easter_holiday
          ) VALUES (
             :name, :address, :latitude, :longitude, :radius_meters,
-            :max_accuracy_meters, :timezone
+            :max_accuracy_meters, :timezone, :jurisdiction,
+            :quebec_easter_holiday
          )'
     );
     $insert->execute($location);
@@ -499,7 +520,9 @@ function update_location(int $locationId, array $payload): array
          SET name = :name, address = :address, latitude = :latitude,
              longitude = :longitude, radius_meters = :radius_meters,
              max_accuracy_meters = :max_accuracy_meters,
-             timezone = :timezone, is_active = :is_active
+             timezone = :timezone, jurisdiction = :jurisdiction,
+             quebec_easter_holiday = :quebec_easter_holiday,
+             is_active = :is_active
          WHERE id = :id'
     );
     $update->execute($location);
@@ -518,13 +541,31 @@ function location_exists(int $locationId): bool
 
 function list_employees(array $user): array
 {
-    $sql = 'SELECT e.id, e.full_name, e.is_active, e.created_at_utc,
+    $compensationColumns = $user['role'] === 'admin'
+        ? ",
+                   (SELECT c.compensation_type
+                    FROM employee_compensation c
+                    WHERE c.employee_id = e.id
+                      AND c.effective_from <= CURDATE()
+                      AND (c.effective_to IS NULL OR c.effective_to >= CURDATE())
+                      AND c.superseded_at_utc IS NULL
+                    ORDER BY c.effective_from DESC LIMIT 1) AS compensation_type,
+                   (SELECT c.gross_amount
+                    FROM employee_compensation c
+                    WHERE c.employee_id = e.id
+                      AND c.effective_from <= CURDATE()
+                      AND (c.effective_to IS NULL OR c.effective_to >= CURDATE())
+                      AND c.superseded_at_utc IS NULL
+                    ORDER BY c.effective_from DESC LIMIT 1) AS gross_amount"
+        : ", NULL AS compensation_type, NULL AS gross_amount";
+    $sql = 'SELECT e.id, e.full_name, e.hired_on, e.is_active, e.created_at_utc,
                    p.email AS portal_email,
                    (p.employee_id IS NOT NULL) AS has_portal_account,
                    EXISTS (
                        SELECT 1 FROM shifts s
                        WHERE s.employee_id = e.id AND s.clocked_out_at_utc IS NULL
-                   ) AS has_open_shift
+                   ) AS has_open_shift'
+            . $compensationColumns . '
             FROM employees AS e
             LEFT JOIN employee_portal_accounts AS p ON p.employee_id = e.id';
     $params = [];
@@ -582,10 +623,15 @@ function list_employees(array $user): array
         static fn (array $employee): array => [
             'id' => (int) $employee['id'],
             'full_name' => $employee['full_name'],
+            'hired_on' => $employee['hired_on'],
             'is_active' => (bool) $employee['is_active'],
             'has_open_shift' => (bool) $employee['has_open_shift'],
             'portal_email' => $employee['portal_email'],
             'has_portal_account' => (bool) $employee['has_portal_account'],
+            'compensation_type' => $employee['compensation_type'],
+            'gross_amount' => $employee['gross_amount'] === null
+                ? null
+                : (float) $employee['gross_amount'],
             'created_at_utc' => $employee['created_at_utc'],
             'locations' => $locationsByEmployee[(int) $employee['id']] ?? [],
         ],
@@ -715,6 +761,42 @@ function assign_employee_locations(PDO $pdo, int $employeeId, array $locationIds
     }
 }
 
+function ensure_no_open_shift_at_removed_location(
+    int $employeeId,
+    array $newLocationIds,
+    array $user
+): void {
+    $params = ['employee_id' => $employeeId];
+    $sql = 'SELECT 1 FROM shifts
+            WHERE employee_id = :employee_id AND clocked_out_at_utc IS NULL';
+    if ($user['role'] !== 'admin') {
+        $sql .= ' AND location_id IN (
+                    SELECT location_id FROM admin_locations
+                    WHERE admin_user_id = :admin_user_id
+                  )';
+        $params['admin_user_id'] = $user['id'];
+    }
+    if ($newLocationIds !== []) {
+        $placeholders = [];
+        foreach ($newLocationIds as $index => $locationId) {
+            $key = 'new_location_' . $index;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $locationId;
+        }
+        $sql .= ' AND location_id NOT IN (' . implode(',', $placeholders) . ')';
+    }
+    $sql .= ' LIMIT 1';
+    $query = database()->prepare($sql);
+    $query->execute($params);
+    if ($query->fetchColumn() !== false) {
+        throw new ApiException(
+            409,
+            'employee_has_open_shift',
+            'An employee cannot be unassigned from a location with an open shift.'
+        );
+    }
+}
+
 function update_employee(int $employeeId, array $payload, array $user): array
 {
     assert_employee_access($user, $employeeId);
@@ -765,42 +847,6 @@ function update_employee(int $employeeId, array $payload, array $user): array
     }
     if ($sets === [] && $locationIds === null) {
         throw new ApiException(400, 'empty_update', 'Provide at least one employee field to update.');
-    }
-
-    function ensure_no_open_shift_at_removed_location(
-        int $employeeId,
-        array $newLocationIds,
-        array $user
-    ): void {
-        $params = ['employee_id' => $employeeId];
-        $sql = 'SELECT 1 FROM shifts
-                WHERE employee_id = :employee_id AND clocked_out_at_utc IS NULL';
-        if ($user['role'] !== 'admin') {
-            $sql .= ' AND location_id IN (
-                        SELECT location_id FROM admin_locations
-                        WHERE admin_user_id = :admin_user_id
-                      )';
-            $params['admin_user_id'] = $user['id'];
-        }
-        if ($newLocationIds !== []) {
-            $placeholders = [];
-            foreach ($newLocationIds as $index => $locationId) {
-                $key = 'new_location_' . $index;
-                $placeholders[] = ':' . $key;
-                $params[$key] = $locationId;
-            }
-            $sql .= ' AND location_id NOT IN (' . implode(',', $placeholders) . ')';
-        }
-        $sql .= ' LIMIT 1';
-        $query = database()->prepare($sql);
-        $query->execute($params);
-        if ($query->fetchColumn() !== false) {
-            throw new ApiException(
-                409,
-                'employee_has_open_shift',
-                'An employee cannot be unassigned from a location with an open shift.'
-            );
-        }
     }
 
     $pdo = database();

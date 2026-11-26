@@ -72,6 +72,17 @@ class EmployeeApi {
     return _mapList(response['shifts']);
   }
 
+  Future<Map<String, dynamic>> calendar({String? from, String? to}) async {
+    final queryParameters = <String, String>{};
+    if (from != null) queryParameters['from'] = from;
+    if (to != null) queryParameters['to'] = to;
+    return _request(
+      'GET',
+      'employee/calendar',
+      queryParameters: queryParameters.isEmpty ? null : queryParameters,
+    );
+  }
+
   Future<List<Map<String, dynamic>>> leaveRequests() async {
     final response = await _request('GET', 'employee/leave-requests');
     return _mapList(response['leave_requests']);
@@ -109,6 +120,7 @@ class EmployeeApi {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String>? queryParameters,
     bool authenticated = true,
   }) async {
     if (!isConfigured) {
@@ -131,7 +143,7 @@ class EmployeeApi {
       throw const EmployeeApiException('Sign in to continue.');
     }
 
-    final uri = baseUri.resolve(path);
+    final uri = baseUri.resolve(path).replace(queryParameters: queryParameters);
     final headers = <String, String>{'content-type': 'application/json'};
     if (authenticated) headers['authorization'] = 'Bearer $_token';
 

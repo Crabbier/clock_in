@@ -151,7 +151,7 @@ function configure_cors(): void
     if ($requestOrigin !== '' && $requestOrigin === $configuredOrigin) {
         header('Access-Control-Allow-Origin: ' . $configuredOrigin);
         header('Vary: Origin');
-        header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
+        header('Access-Control-Allow-Methods: GET, POST, PATCH, PUT, OPTIONS');
         header('Access-Control-Allow-Headers: Content-Type, Authorization');
         header('Access-Control-Max-Age: 600');
     } elseif ($requestOrigin !== '') {

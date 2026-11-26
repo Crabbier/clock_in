@@ -305,6 +305,149 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
+  Future<void> _editEmployeeEmployment(Map<String, dynamic> employee) async {
+    try {
+      final employment = await widget.api.employeeEmployment(
+        employee['id'] as int,
+      );
+      if (!mounted) return;
+      final employmentChanges = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (context) => _EmployeeEmploymentEditor(
+          employment: employment,
+          locations: _activeLocations,
+        ),
+      );
+      if (employmentChanges == null) return;
+      await widget.api.saveEmployeeEmployment(
+        employee['id'] as int,
+        employmentChanges,
+      );
+      await _refresh();
+      _showMessage('Perfil, compensación y horario actualizados.');
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _importEmployeePayHistory(Map<String, dynamic> employee) async {
+    final csv = await showDialog<String>(
+      context: context,
+      builder: (context) => const _PayHistoryImportDialog(),
+    );
+    if (csv == null) return;
+    try {
+      final rows = _parsePayHistoryCsv(csv);
+      if (rows.isEmpty) {
+        _showMessage('No se encontraron filas de historial válidas.');
+        return;
+      }
+      final imported = await widget.api.importEmployeePayHistory(
+        employee['id'] as int,
+        rows,
+      );
+      _showMessage('$imported períodos de nómina registrados.');
+    } on FormatException catch (error) {
+      _showMessage(error.message);
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  List<Map<String, dynamic>> _parsePayHistoryCsv(String csv) {
+    final rows = <Map<String, dynamic>>[];
+    final lines = csv
+        .split(RegExp(r'\r?\n'))
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    for (final line in lines) {
+      if (line.toLowerCase().startsWith('period_start,')) continue;
+      final cells = line.split(',').map((cell) => cell.trim()).toList();
+      if (cells.length != 5) {
+        throw const FormatException(
+          'Cada fila CSV debe tener 5 columnas: inicio, fin, salario regular, vacaciones y días pagados.',
+        );
+      }
+      final wages = double.tryParse(cells[2]);
+      final vacationPay = double.tryParse(cells[3]);
+      final paidDays = double.tryParse(cells[4]);
+      if (wages == null || vacationPay == null || paidDays == null) {
+        throw const FormatException(
+          'Los importes y días del CSV deben ser números.',
+        );
+      }
+      rows.add({
+        'period_start': cells[0],
+        'period_end': cells[1],
+        'regular_wages': wages,
+        'vacation_pay': vacationPay,
+        'paid_days': paidDays,
+      });
+    }
+    return rows;
+  }
+
+  Future<void> _scheduleSpecialShift(Map<String, dynamic> employee) async {
+    final assigned = (employee['locations'] as List? ?? const [])
+        .whereType<Map>()
+        .map((row) => row['id'])
+        .whereType<int>()
+        .toSet();
+    final employeeLocations = _activeLocations
+        .where((location) => assigned.contains(location['id']))
+        .toList();
+    if (employeeLocations.isEmpty) {
+      _showMessage('Asigna al empleado a una sucursal activa primero.');
+      return;
+    }
+    final shift = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) =>
+          _SpecialShiftDialog(employeeLocations: employeeLocations),
+    );
+    if (shift == null) return;
+    try {
+      await widget.api.createEmployeeSpecialShift(employee['id'] as int, shift);
+      _showMessage('Turno especial programado.');
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _manageSpecialShifts(Map<String, dynamic> employee) async {
+    try {
+      final employment = await widget.api.employeeEmployment(
+        employee['id'] as int,
+      );
+      final shifts = (employment['special_shifts'] as List? ?? const [])
+          .whereType<Map>()
+          .map(Map<String, dynamic>.from)
+          .where((shift) => shift['status'] == 'scheduled')
+          .toList();
+      if (!mounted) return;
+      final id = await showDialog<int>(
+        context: context,
+        builder: (context) => _SpecialShiftListDialog(
+          employeeName: employee['full_name'] as String? ?? '',
+          shifts: shifts,
+        ),
+      );
+      if (id == null) return;
+      final confirmed = await _confirm(
+        title: 'Cancelar turno especial',
+        message:
+            'El turno especial seleccionado dejará de aparecer en el calendario.',
+        confirmLabel: 'Cancelar turno',
+      );
+      if (!confirmed) return;
+      await widget.api.cancelEmployeeSpecialShift(employee['id'] as int, id);
+      _showMessage('Turno especial cancelado.');
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
   Future<void> _adjustShift(Map<String, dynamic> shift) async {
     final result = await showDialog<_ShiftAdjustment>(
       context: context,
@@ -758,6 +901,15 @@ class _AdminScreenState extends State<AdminScreen> {
     final active = employee['is_active'] == true;
     final hasPortalAccount = employee['has_portal_account'] == true;
     final portalEmail = employee['portal_email'] as String?;
+    final grossAmount = (employee['gross_amount'] as num?)?.toDouble();
+    final compensationType = employee['compensation_type'] as String?;
+    final compensationLabel = !_isAdmin
+        ? 'Pago privado'
+        : grossAmount == null
+        ? 'Pago sin configurar'
+        : compensationType == 'annual_salary'
+        ? '\$${grossAmount.toStringAsFixed(2)} CAD / año'
+        : '\$${grossAmount.toStringAsFixed(2)} CAD / hora';
     final locations = (employee['locations'] as List? ?? const [])
         .whereType<Map>()
         .map((item) => item['name'] as String? ?? '')
@@ -797,6 +949,7 @@ class _AdminScreenState extends State<AdminScreen> {
           subtitle: Text(
             '$locations\n${active ? 'Activo' : 'Inactivo'}'
             '${employee['has_open_shift'] == true ? ' · Turno abierto' : ''}\n'
+            '$compensationLabel\n'
             '${hasPortalAccount ? 'Portal: ${portalEmail ?? 'Activo'}' : 'Sin acceso al portal'}',
           ),
           isThreeLine: true,
@@ -806,6 +959,18 @@ class _AdminScreenState extends State<AdminScreen> {
               if (action == 'pin') _resetPin(employee);
               if (action == 'status' && _isAdmin) _toggleEmployee(employee);
               if (action == 'locations') _editEmployeeLocations(employee);
+              if (action == 'employment' && _isAdmin) {
+                _editEmployeeEmployment(employee);
+              }
+              if (action == 'pay_history' && _isAdmin) {
+                _importEmployeePayHistory(employee);
+              }
+              if (action == 'special_shift' && _isAdmin) {
+                _scheduleSpecialShift(employee);
+              }
+              if (action == 'manage_special_shifts' && _isAdmin) {
+                _manageSpecialShifts(employee);
+              }
               if (action == 'portal' && _isAdmin) {
                 _manageEmployeePortalAccess(employee);
               }
@@ -819,6 +984,42 @@ class _AdminScreenState extends State<AdminScreen> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
+              if (_isAdmin)
+                const PopupMenuItem(
+                  value: 'employment',
+                  child: ListTile(
+                    leading: Icon(Icons.edit_note_outlined),
+                    title: Text('Editar perfil, pago y horario'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              if (_isAdmin)
+                const PopupMenuItem(
+                  value: 'special_shift',
+                  child: ListTile(
+                    leading: Icon(Icons.event_available_outlined),
+                    title: Text('Programar turno especial'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              if (_isAdmin)
+                const PopupMenuItem(
+                  value: 'manage_special_shifts',
+                  child: ListTile(
+                    leading: Icon(Icons.event_busy_outlined),
+                    title: Text('Cancelar turno especial'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              if (_isAdmin)
+                const PopupMenuItem(
+                  value: 'pay_history',
+                  child: ListTile(
+                    leading: Icon(Icons.upload_file_outlined),
+                    title: Text('Importar historial de nómina'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
               const PopupMenuItem(
                 value: 'pin',
                 child: ListTile(
@@ -934,7 +1135,7 @@ class _AdminScreenState extends State<AdminScreen> {
             Text(
               'Radio ${location['radius_meters']} m · precisión máx. '
               '${location['max_accuracy_meters']} m · '
-              '${location['timezone']}',
+              '${location['timezone']} · ${_jurisdictionLabel(location['jurisdiction'] as String? ?? 'ON')}',
               style: const TextStyle(color: Color(0xFF687A73)),
             ),
           ],
@@ -942,6 +1143,24 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
     );
   }
+
+  String _jurisdictionLabel(String code) => switch (code) {
+    'ON' => 'Ontario',
+    'QC' => 'Quebec',
+    'BC' => 'British Columbia',
+    'AB' => 'Alberta',
+    'MB' => 'Manitoba',
+    'SK' => 'Saskatchewan',
+    'NS' => 'Nova Scotia',
+    'NB' => 'New Brunswick',
+    'PE' => 'Prince Edward Island',
+    'NL' => 'Newfoundland and Labrador',
+    'NT' => 'Northwest Territories',
+    'NU' => 'Nunavut',
+    'YT' => 'Yukon',
+    'FE' => 'Federal',
+    _ => code,
+  };
 
   Widget _buildShiftsPage() {
     return ListView(
@@ -1651,6 +1870,950 @@ class _LeaveDecisionDialogState extends State<_LeaveDecisionDialog> {
   }
 }
 
+class _EmployeeEmploymentEditor extends StatefulWidget {
+  const _EmployeeEmploymentEditor({
+    required this.employment,
+    required this.locations,
+  });
+
+  final Map<String, dynamic> employment;
+  final List<Map<String, dynamic>> locations;
+
+  @override
+  State<_EmployeeEmploymentEditor> createState() =>
+      _EmployeeEmploymentEditorState();
+}
+
+class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
+  static const _weekdayNames = [
+    'Lunes',
+    'Martes',
+    'Miércoles',
+    'Jueves',
+    'Viernes',
+    'Sábado',
+    'Domingo',
+  ];
+
+  late final TextEditingController _name;
+  late final TextEditingController _portalEmail;
+  late final TextEditingController _hiredOn;
+  late final TextEditingController _effectiveFrom;
+  late final TextEditingController _grossAmount;
+  late final TextEditingController _weeklyHours;
+  late final TextEditingController _vacationPercent;
+  late final TextEditingController _agreementNote;
+  late final bool _hasPortalAccount;
+  late final Set<int> _selectedLocationIds;
+  late final Set<int> _enabledWeekdays;
+  late final Map<int, TextEditingController> _startTimes;
+  late final Map<int, TextEditingController> _endTimes;
+  late final Map<int, TextEditingController> _breaks;
+  late final Map<int, int> _weekdayLocations;
+  late String _compensationType;
+  late String _holidayOption;
+  late bool _holidayOptionAgreed;
+  String? _error;
+
+  Map<String, dynamic> get _employee =>
+      Map<String, dynamic>.from(widget.employment['employee'] as Map);
+  Map<String, dynamic>? get _compensation {
+    final value = widget.employment['compensation'];
+    return value is Map ? Map<String, dynamic>.from(value) : null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final employee = _employee;
+    final compensation = _compensation;
+    final versions =
+        (widget.employment['schedule_versions'] as List? ?? const [])
+            .whereType<Map>()
+            .map(Map<String, dynamic>.from)
+            .toList();
+    final today = _dateString(DateTime.now());
+    final currentSchedule = versions.cast<Map<String, dynamic>?>().firstWhere(
+      (version) =>
+          version != null &&
+          (version['effective_from'] as String).compareTo(today) <= 0 &&
+          (version['effective_to'] == null ||
+              (version['effective_to'] as String).compareTo(today) >= 0),
+      orElse: () => versions.isEmpty ? null : versions.first,
+    );
+    final scheduleDays = (currentSchedule?['days'] as List? ?? const [])
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .toList();
+
+    _name = TextEditingController(text: employee['full_name'] as String? ?? '');
+    _hasPortalAccount =
+        (employee['portal_email'] as String?)?.isNotEmpty == true;
+    _portalEmail = TextEditingController(
+      text: employee['portal_email'] as String? ?? '',
+    );
+    _hiredOn = TextEditingController(
+      text: employee['hired_on'] as String? ?? '',
+    );
+    _effectiveFrom = TextEditingController(text: today);
+    _compensationType =
+        compensation?['compensation_type'] as String? ?? 'hourly';
+    _grossAmount = TextEditingController(
+      text: compensation?['gross_amount']?.toString() ?? '',
+    );
+    _weeklyHours = TextEditingController(
+      text: compensation?['standard_weekly_hours']?.toString() ?? '40',
+    );
+    _vacationPercent = TextEditingController(
+      text: compensation?['vacation_pay_percent']?.toString() ?? '4',
+    );
+    _holidayOption =
+        compensation?['holiday_work_option'] as String? ?? 'legal_default';
+    _holidayOptionAgreed =
+        compensation?['holiday_option_agreed'] as bool? ?? false;
+    _agreementNote = TextEditingController(
+      text: compensation?['agreement_note'] as String? ?? '',
+    );
+    _selectedLocationIds = (employee['locations'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => item['id'])
+        .whereType<int>()
+        .toSet();
+    if (_selectedLocationIds.isEmpty && widget.locations.isNotEmpty) {
+      _selectedLocationIds.add(widget.locations.first['id'] as int);
+    }
+
+    _enabledWeekdays = {};
+    _startTimes = {};
+    _endTimes = {};
+    _breaks = {};
+    _weekdayLocations = {};
+    for (var weekday = 1; weekday <= 7; weekday++) {
+      final day = scheduleDays.cast<Map<String, dynamic>?>().firstWhere(
+        (item) => item?['weekday'] == weekday,
+        orElse: () => null,
+      );
+      if (day != null) {
+        _enabledWeekdays.add(weekday);
+        _startTimes[weekday] = TextEditingController(
+          text: day['start_time'] as String? ?? '09:00',
+        );
+        _endTimes[weekday] = TextEditingController(
+          text: day['end_time'] as String? ?? '17:00',
+        );
+        _breaks[weekday] = TextEditingController(
+          text: day['unpaid_break_minutes']?.toString() ?? '60',
+        );
+        _weekdayLocations[weekday] =
+            day['location_id'] as int? ??
+            (_selectedLocationIds.isEmpty ? 0 : _selectedLocationIds.first);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _portalEmail.dispose();
+    _hiredOn.dispose();
+    _effectiveFrom.dispose();
+    _grossAmount.dispose();
+    _weeklyHours.dispose();
+    _vacationPercent.dispose();
+    _agreementNote.dispose();
+    for (final controller in _startTimes.values) {
+      controller.dispose();
+    }
+    for (final controller in _endTimes.values) {
+      controller.dispose();
+    }
+    for (final controller in _breaks.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _dateString(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  double _scheduledHours() {
+    var total = 0.0;
+    for (final weekday in _enabledWeekdays) {
+      final start = _parseMinutes(_startTimes[weekday]!.text);
+      final end = _parseMinutes(_endTimes[weekday]!.text);
+      final breakMinutes = int.tryParse(_breaks[weekday]!.text) ?? 0;
+      if (start == null || end == null || end <= start) continue;
+      total += ((end - start) - breakMinutes) / 60;
+    }
+    return total;
+  }
+
+  int? _parseMinutes(String value) {
+    final match = RegExp(
+      r'^([01]\d|2[0-3]):([0-5]\d)$',
+    ).firstMatch(value.trim());
+    if (match == null) return null;
+    return int.parse(match.group(1)!) * 60 + int.parse(match.group(2)!);
+  }
+
+  void _toggleWeekday(int weekday, bool enabled) {
+    setState(() {
+      if (enabled) {
+        _enabledWeekdays.add(weekday);
+        _startTimes[weekday] ??= TextEditingController(text: '09:00');
+        _endTimes[weekday] ??= TextEditingController(text: '17:00');
+        _breaks[weekday] ??= TextEditingController(text: '60');
+        _weekdayLocations[weekday] ??= _selectedLocationIds.isEmpty
+            ? 0
+            : _selectedLocationIds.first;
+      } else {
+        _enabledWeekdays.remove(weekday);
+      }
+      if (_enabledWeekdays.isNotEmpty) {
+        _weeklyHours.text = _scheduledHours().toStringAsFixed(2);
+      }
+    });
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    final hire = _hiredOn.text.trim();
+    final effective = _effectiveFrom.text.trim();
+    final amount = double.tryParse(_grossAmount.text.trim());
+    final hours = double.tryParse(_weeklyHours.text.trim());
+    final vacation = double.tryParse(_vacationPercent.text.trim());
+    if (name.isEmpty || hire.isEmpty || effective.isEmpty) {
+      setState(
+        () => _error = 'Completa el nombre, fecha de contratación y vigencia.',
+      );
+      return;
+    }
+    if (!_hasPortalAccount && _portalEmail.text.trim().isNotEmpty) {
+      setState(
+        () => _error =
+            'Crea primero el acceso del portal desde el menú del empleado.',
+      );
+      return;
+    }
+    final isoDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+    if (!isoDate.hasMatch(hire) || !isoDate.hasMatch(effective)) {
+      setState(() => _error = 'Usa fechas válidas con formato YYYY-MM-DD.');
+      return;
+    }
+    if (_selectedLocationIds.isEmpty) {
+      setState(() => _error = 'Asigna al empleado a una o más sucursales.');
+      return;
+    }
+    if (amount == null ||
+        amount <= 0 ||
+        hours == null ||
+        hours <= 0 ||
+        vacation == null ||
+        vacation < 0 ||
+        vacation > 20) {
+      setState(
+        () => _error =
+            'Revisa el importe, horas semanales y porcentaje de vacaciones.',
+      );
+      return;
+    }
+    final scheduleDays = <Map<String, dynamic>>[];
+    for (final weekday in _enabledWeekdays) {
+      final start = _startTimes[weekday]!.text.trim();
+      final end = _endTimes[weekday]!.text.trim();
+      final breakMinutes = int.tryParse(_breaks[weekday]!.text.trim());
+      final locationId = _weekdayLocations[weekday];
+      if (_parseMinutes(start) == null ||
+          _parseMinutes(end) == null ||
+          _parseMinutes(end)! <= _parseMinutes(start)! ||
+          breakMinutes == null ||
+          breakMinutes < 0 ||
+          locationId == null ||
+          !_selectedLocationIds.contains(locationId)) {
+        setState(
+          () => _error = 'Revisa las horas, descanso y sucursal de cada día.',
+        );
+        return;
+      }
+      scheduleDays.add({
+        'weekday': weekday,
+        'location_id': locationId,
+        'start_time': start,
+        'end_time': end,
+        'unpaid_break_minutes': breakMinutes,
+      });
+    }
+    if (scheduleDays.isNotEmpty && (_scheduledHours() - hours).abs() > 0.05) {
+      setState(
+        () => _error =
+            'Las horas semanales deben coincidir con el horario: ${_scheduledHours().toStringAsFixed(2)} h.',
+      );
+      return;
+    }
+    if (_holidayOption == 'cash_premium' && !_holidayOptionAgreed) {
+      setState(
+        () => _error =
+            'Confirma que existe un acuerdo escrito/electrónico para pagar la prima en efectivo.',
+      );
+      return;
+    }
+
+    Navigator.pop(context, {
+      'full_name': name,
+      'hired_on': hire,
+      'portal_email': _portalEmail.text.trim(),
+      'effective_from': effective,
+      'location_ids': _selectedLocationIds.toList(),
+      'compensation_type': _compensationType,
+      'gross_amount': amount,
+      'standard_weekly_hours': hours,
+      'vacation_pay_percent': vacation,
+      'holiday_work_option': _holidayOption,
+      'holiday_option_agreed': _holidayOptionAgreed,
+      'agreement_note': _agreementNote.text.trim(),
+      'schedule_days': scheduleDays,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Empleado · ${_employee['full_name']}'),
+      content: SizedBox(
+        width: 820,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Perfil',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Nombre completo'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _portalEmail,
+                keyboardType: TextInputType.emailAddress,
+                enabled: _hasPortalAccount,
+                decoration: const InputDecoration(
+                  labelText: 'Correo del portal del empleado',
+                  helperText:
+                      'Crea o restablece el acceso desde las acciones del empleado.',
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  SizedBox(
+                    width: 220,
+                    child: TextField(
+                      controller: _hiredOn,
+                      decoration: const InputDecoration(
+                        labelText: 'Fecha contratación (YYYY-MM-DD)',
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 220,
+                    child: TextField(
+                      controller: _effectiveFrom,
+                      decoration: const InputDecoration(
+                        labelText: 'Vigente desde (YYYY-MM-DD)',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Sucursales asignadas',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Wrap(
+                spacing: 10,
+                children: widget.locations.map((location) {
+                  final id = location['id'] as int;
+                  return FilterChip(
+                    label: Text(location['name'] as String),
+                    selected: _selectedLocationIds.contains(id),
+                    onSelected: (selected) {
+                      setState(() {
+                        if (selected) {
+                          _selectedLocationIds.add(id);
+                        } else {
+                          _selectedLocationIds.remove(id);
+                          if (_selectedLocationIds.isNotEmpty) {
+                            for (final weekday in _enabledWeekdays) {
+                              if (_weekdayLocations[weekday] == id) {
+                                _weekdayLocations[weekday] =
+                                    _selectedLocationIds.first;
+                              }
+                            }
+                          }
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Compensación bruta (CAD)',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  SizedBox(
+                    width: 190,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _compensationType,
+                      decoration: const InputDecoration(labelText: 'Modalidad'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'hourly',
+                          child: Text('Por hora'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'annual_salary',
+                          child: Text('Salario anual'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) {
+                          setState(() => _compensationType = value);
+                        }
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 190,
+                    child: TextField(
+                      controller: _grossAmount,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: _compensationType == 'hourly'
+                            ? 'Tarifa bruta / hora'
+                            : 'Salario bruto / año',
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 150,
+                    child: TextField(
+                      controller: _weeklyHours,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Horas semanales',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 150,
+                    child: TextField(
+                      controller: _vacationPercent,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Vacaciones (%)',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Horas en el horario: ${_scheduledHours().toStringAsFixed(2)} h/semana. '
+                'El monto es bruto; aún no se estiman impuestos ni neto.',
+                style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: _holidayOption,
+                decoration: const InputDecoration(
+                  labelText: 'Pago si trabaja en feriado',
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'legal_default',
+                    child: Text('Usar opción legal predeterminada'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'cash_premium',
+                    child: Text('Prima en efectivo'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'substitute_day',
+                    child: Text('Día sustituto pagado'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _holidayOption = value);
+                },
+              ),
+              if (_holidayOption != 'legal_default')
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _holidayOptionAgreed,
+                  title: const Text(
+                    'Existe el acuerdo escrito/electrónico requerido cuando aplica',
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _holidayOptionAgreed = value ?? false),
+                ),
+              if (_holidayOption != 'legal_default')
+                TextField(
+                  controller: _agreementNote,
+                  decoration: const InputDecoration(
+                    labelText: 'Referencia/nota del acuerdo (opcional)',
+                  ),
+                ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Horario semanal recurrente',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      for (var weekday = 1; weekday <= 5; weekday++) {
+                        _toggleWeekday(weekday, true);
+                        _startTimes[weekday]!.text = '09:00';
+                        _endTimes[weekday]!.text = '17:00';
+                        _breaks[weekday]!.text = '60';
+                        if (_selectedLocationIds.isNotEmpty) {
+                          _weekdayLocations[weekday] =
+                              _selectedLocationIds.first;
+                        }
+                      }
+                      _weeklyHours.text = '35';
+                      setState(() {});
+                    },
+                    icon: const Icon(Icons.copy_all_outlined),
+                    label: const Text('Lun–Vie 9–5'),
+                  ),
+                ],
+              ),
+              const Text(
+                'El descanso no pagado se resta de las horas. Los turnos especiales se programan desde el menú del empleado.',
+                style: TextStyle(color: Color(0xFF687A73), fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              ...List.generate(7, (index) {
+                final weekday = index + 1;
+                final enabled = _enabledWeekdays.contains(weekday);
+                return Card(
+                  elevation: 0,
+                  margin: const EdgeInsets.only(bottom: 6),
+                  color: const Color(0xFFF7F9F8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        SizedBox(
+                          width: 116,
+                          child: CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: enabled,
+                            title: Text(_weekdayNames[index]),
+                            onChanged: (value) =>
+                                _toggleWeekday(weekday, value ?? false),
+                          ),
+                        ),
+                        if (enabled) ...[
+                          SizedBox(
+                            width: 120,
+                            child: DropdownButtonFormField<int>(
+                              initialValue:
+                                  widget.locations.any(
+                                    (location) =>
+                                        location['id'] ==
+                                        _weekdayLocations[weekday],
+                                  )
+                                  ? _weekdayLocations[weekday]
+                                  : (widget.locations.isEmpty
+                                        ? null
+                                        : widget.locations.first['id'] as int),
+                              decoration: const InputDecoration(
+                                labelText: 'Sucursal',
+                                isDense: true,
+                              ),
+                              items: widget.locations
+                                  .where(
+                                    (location) => _selectedLocationIds.contains(
+                                      location['id'],
+                                    ),
+                                  )
+                                  .map(
+                                    (location) => DropdownMenuItem<int>(
+                                      value: location['id'] as int,
+                                      child: Text(
+                                        location['name'] as String,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value == null) return;
+                                setState(
+                                  () => _weekdayLocations[weekday] = value,
+                                );
+                              },
+                            ),
+                          ),
+                          SizedBox(
+                            width: 84,
+                            child: TextField(
+                              controller: _startTimes[weekday],
+                              decoration: const InputDecoration(
+                                labelText: 'Inicio',
+                                hintText: '09:00',
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {
+                                _weeklyHours.text = _scheduledHours()
+                                    .toStringAsFixed(2);
+                              }),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 84,
+                            child: TextField(
+                              controller: _endTimes[weekday],
+                              decoration: const InputDecoration(
+                                labelText: 'Fin',
+                                hintText: '17:00',
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {
+                                _weeklyHours.text = _scheduledHours()
+                                    .toStringAsFixed(2);
+                              }),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 90,
+                            child: TextField(
+                              controller: _breaks[weekday],
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'Descanso min',
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {
+                                _weeklyHours.text = _scheduledHours()
+                                    .toStringAsFixed(2);
+                              }),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                _InlineNotice(message: _error!, isError: true),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Guardar cambios')),
+      ],
+    );
+  }
+}
+
+class _PayHistoryImportDialog extends StatefulWidget {
+  const _PayHistoryImportDialog();
+
+  @override
+  State<_PayHistoryImportDialog> createState() =>
+      _PayHistoryImportDialogState();
+}
+
+class _PayHistoryImportDialogState extends State<_PayHistoryImportDialog> {
+  final _csv = TextEditingController();
+
+  @override
+  void dispose() {
+    _csv.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Importar nómina histórica'),
+      content: SizedBox(
+        width: 600,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pega datos de períodos de nómina. Formato CSV: inicio,fin,salario_regular_sin_horas_extra,pago_vacaciones,días_pagados. '
+              'Ejemplo: 2026-10-05,2026-10-18,1600,64,10. No incluyas comisiones ni horas extra en salario regular.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _csv,
+              minLines: 5,
+              maxLines: 10,
+              decoration: const InputDecoration(
+                labelText: 'CSV de historial',
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _csv.text),
+          child: const Text('Importar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SpecialShiftListDialog extends StatelessWidget {
+  const _SpecialShiftListDialog({
+    required this.employeeName,
+    required this.shifts,
+  });
+
+  final String employeeName;
+  final List<Map<String, dynamic>> shifts;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Turnos especiales · $employeeName'),
+      content: SizedBox(
+        width: 520,
+        child: shifts.isEmpty
+            ? const Text('No hay turnos especiales programados.')
+            : ListView.separated(
+                shrinkWrap: true,
+                itemCount: shifts.length,
+                separatorBuilder: (_, _) => const Divider(),
+                itemBuilder: (context, index) {
+                  final shift = shifts[index];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      '${shift['shift_date']} · ${shift['start_time']}–${shift['end_time']}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      '${shift['location_name']}'
+                      '${(shift['note'] as String?)?.isNotEmpty == true ? ' · ${shift['note']}' : ''}',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Cancelar turno especial',
+                      icon: const Icon(Icons.event_busy_outlined),
+                      onPressed: () =>
+                          Navigator.pop(context, shift['id'] as int),
+                    ),
+                  );
+                },
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cerrar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SpecialShiftDialog extends StatefulWidget {
+  const _SpecialShiftDialog({required this.employeeLocations});
+
+  final List<Map<String, dynamic>> employeeLocations;
+
+  @override
+  State<_SpecialShiftDialog> createState() => _SpecialShiftDialogState();
+}
+
+class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
+  final _date = TextEditingController();
+  final _start = TextEditingController(text: '09:00');
+  final _end = TextEditingController(text: '17:00');
+  final _break = TextEditingController(text: '60');
+  final _note = TextEditingController();
+  late int _locationId = widget.employeeLocations.first['id'] as int;
+  String? _error;
+
+  @override
+  void dispose() {
+    _date.dispose();
+    _start.dispose();
+    _end.dispose();
+    _break.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final date = _date.text.trim();
+    final start = _start.text.trim();
+    final end = _end.text.trim();
+    final breakMinutes = int.tryParse(_break.text.trim());
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) ||
+        !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(start) ||
+        !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(end) ||
+        breakMinutes == null) {
+      setState(() => _error = 'Revisa la fecha, las horas y el descanso.');
+      return;
+    }
+    Navigator.pop(context, {
+      'shift_date': date,
+      'location_id': _locationId,
+      'start_time': start,
+      'end_time': end,
+      'unpaid_break_minutes': breakMinutes,
+      'note': _note.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Programar turno especial'),
+      content: SizedBox(
+        width: 500,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: _date,
+                decoration: const InputDecoration(
+                  labelText: 'Fecha (YYYY-MM-DD)',
+                  hintText: '2026-12-24',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<int>(
+                initialValue: _locationId,
+                decoration: const InputDecoration(labelText: 'Sucursal'),
+                items: widget.employeeLocations
+                    .map(
+                      (location) => DropdownMenuItem<int>(
+                        value: location['id'] as int,
+                        child: Text(location['name'] as String),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => _locationId = value);
+                },
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _start,
+                      decoration: const InputDecoration(
+                        labelText: 'Inicio',
+                        hintText: '09:00',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _end,
+                      decoration: const InputDecoration(
+                        labelText: 'Fin',
+                        hintText: '17:00',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 100,
+                    child: TextField(
+                      controller: _break,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Descanso'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _note,
+                maxLength: 255,
+                decoration: const InputDecoration(labelText: 'Nota opcional'),
+              ),
+              if (_error != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Color(0xFF9A3E32)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('Programar')),
+      ],
+    );
+  }
+}
+
 class _EmployeeEditor extends StatefulWidget {
   const _EmployeeEditor({required this.locations});
 
@@ -1856,6 +3019,8 @@ class _LocationEditorState extends State<_LocationEditor> {
   String? _resolvedAddress;
   bool _isActive = true;
   bool _isGeocoding = false;
+  String _jurisdiction = 'ON';
+  String _quebecEasterHoliday = 'good_friday';
   String? _error;
 
   @override
@@ -1881,6 +3046,9 @@ class _LocationEditorState extends State<_LocationEditor> {
     _timezone = TextEditingController(
       text: location['timezone'] as String? ?? 'America/Toronto',
     );
+    _jurisdiction = location['jurisdiction'] as String? ?? 'ON';
+    _quebecEasterHoliday =
+        location['quebec_easter_holiday'] as String? ?? 'good_friday';
     _isActive = location['is_active'] as bool? ?? true;
   }
 
@@ -1960,6 +3128,8 @@ class _LocationEditorState extends State<_LocationEditor> {
       'radius_meters': _radiusMeters,
       'max_accuracy_meters': _maxAccuracyMeters,
       'timezone': _timezone.text.trim(),
+      'jurisdiction': _jurisdiction,
+      'quebec_easter_holiday': _quebecEasterHoliday,
       if (widget.location != null) 'is_active': _isActive,
     });
   }
@@ -2046,6 +3216,68 @@ class _LocationEditorState extends State<_LocationEditor> {
                   border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _jurisdiction,
+                decoration: const InputDecoration(
+                  labelText: 'Jurisdicción de empleo',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'ON', child: Text('Ontario')),
+                  DropdownMenuItem(value: 'QC', child: Text('Quebec')),
+                  DropdownMenuItem(
+                    value: 'BC',
+                    child: Text('British Columbia'),
+                  ),
+                  DropdownMenuItem(value: 'AB', child: Text('Alberta')),
+                  DropdownMenuItem(value: 'MB', child: Text('Manitoba')),
+                  DropdownMenuItem(value: 'SK', child: Text('Saskatchewan')),
+                  DropdownMenuItem(value: 'NS', child: Text('Nova Scotia')),
+                  DropdownMenuItem(value: 'NB', child: Text('New Brunswick')),
+                  DropdownMenuItem(
+                    value: 'PE',
+                    child: Text('Prince Edward Island'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'NL',
+                    child: Text('Newfoundland and Labrador'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'NT',
+                    child: Text('Northwest Territories'),
+                  ),
+                  DropdownMenuItem(value: 'NU', child: Text('Nunavut')),
+                  DropdownMenuItem(value: 'YT', child: Text('Yukon')),
+                  DropdownMenuItem(value: 'FE', child: Text('Federal')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _jurisdiction = value);
+                },
+              ),
+              if (_jurisdiction == 'QC') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _quebecEasterHoliday,
+                  decoration: const InputDecoration(
+                    labelText: 'Feriado de Pascua aplicable',
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'good_friday',
+                      child: Text('Good Friday'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'easter_monday',
+                      child: Text('Easter Monday'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _quebecEasterHoliday = value);
+                    }
+                  },
+                ),
+              ],
               if (widget.location != null)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

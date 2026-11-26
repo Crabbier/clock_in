@@ -19,8 +19,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
   Map<String, dynamic>? _user;
   List<Map<String, dynamic>> _shifts = [];
   List<Map<String, dynamic>> _leaveRequests = [];
+  List<Map<String, dynamic>> _calendarEvents = [];
   _PortalLanguage _language = _PortalLanguage.spanish;
   int _selectedPage = 0;
+  DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _selectedCalendarDate = DateTime.now();
   bool _isBusy = false;
   bool _isLoading = false;
   String? _error;
@@ -61,6 +64,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
     };
   }
 
+  List<Map<String, dynamic>> _asMapList(dynamic value) {
+    if (value is! List) return [];
+    return value.whereType<Map>().map(Map<String, dynamic>.from).toList();
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -99,14 +107,17 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>([
         widget.api.shifts(),
         widget.api.leaveRequests(),
+        widget.api.calendar(),
       ]);
       if (!mounted) return;
       setState(() {
-        _shifts = results[0];
-        _leaveRequests = results[1];
+        _shifts = _asMapList(results[0]);
+        _leaveRequests = _asMapList(results[1]);
+        final calendar = Map<String, dynamic>.from(results[2] as Map);
+        _calendarEvents = _asMapList(calendar['events']);
       });
     } on EmployeeApiException catch (error) {
       if (mounted) setState(() => _error = _apiError(error));
@@ -126,6 +137,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       _user = null;
       _shifts = [];
       _leaveRequests = [];
+      _calendarEvents = [];
       _selectedPage = 0;
     });
   }
@@ -577,6 +589,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                     label: Text(_t('Resumen', 'Overview')),
                   ),
                   NavigationRailDestination(
+                    icon: const Icon(Icons.calendar_month_outlined),
+                    selectedIcon: const Icon(Icons.calendar_month),
+                    label: Text(_t('Calendario', 'Calendar')),
+                  ),
+                  NavigationRailDestination(
                     icon: const Icon(Icons.schedule_outlined),
                     selectedIcon: const Icon(Icons.schedule),
                     label: Text(_t('Mis turnos', 'My shifts')),
@@ -623,6 +640,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                   icon: const Icon(Icons.space_dashboard_outlined),
                   selectedIcon: const Icon(Icons.space_dashboard),
                   label: _t('Resumen', 'Overview'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  selectedIcon: const Icon(Icons.calendar_month),
+                  label: _t('Calendario', 'Calendar'),
                 ),
                 NavigationDestination(
                   icon: const Icon(Icons.schedule_outlined),
@@ -695,9 +717,53 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
 
   Widget _buildCurrentPage() => switch (_selectedPage) {
     0 => _buildOverview(),
-    1 => _buildShiftsPage(),
+    1 => _buildCalendarPage(),
+    2 => _buildShiftsPage(),
     _ => _buildLeavePage(),
   };
+
+  String _holidayReviewReason(dynamic value) {
+    final reason = value is String ? value : '';
+    return switch (reason) {
+      'Confirm jurisdiction-specific eligibility and any required agreement.' =>
+        _t(
+          'Confirma la elegibilidad y los acuerdos requeridos por la jurisdicción.',
+          'Confirm jurisdiction-specific eligibility and required agreements.',
+        ),
+      'Historical payroll data does not cover the full statutory lookback period.' =>
+        _t(
+          'Faltan períodos de nómina históricos para cubrir toda la ventana legal.',
+          'Historical payroll is incomplete for the statutory lookback period.',
+        ),
+      'The statutory holiday-pay amount could not be calculated from available data.' =>
+        _t(
+          'No hay datos suficientes para calcular el pago legal del feriado.',
+          'There is not enough data to calculate statutory holiday pay.',
+        ),
+      'Select and document the permitted cash or substitute-day option where required.' => _t(
+        'Selecciona y documenta el pago en efectivo o el día sustituto permitido.',
+        'Select and document the legally permitted cash or substitute-day option.',
+      ),
+      'The holiday-work payment option has not been explicitly selected.' => _t(
+        'La opción de pago por trabajar el feriado no se ha seleccionado.',
+        'The holiday-work payment option has not been selected.',
+      ),
+      'Confirm the agreement required for a substitute paid day.' => _t(
+        'Confirma el acuerdo requerido para el día sustituto pagado.',
+        'Confirm the agreement required for the substitute paid day.',
+      ),
+      'Verify whether salary already includes holiday pay for this salaried employee.' =>
+        _t(
+          'Verifica si el salario anual ya incluye el pago del feriado.',
+          'Verify whether annual salary already includes holiday pay.',
+        ),
+      'Clock-in/out elapsed time does not record unpaid breaks.' => _t(
+        'El tiempo entre entrada y salida no descuenta descansos no pagados.',
+        'Clock-in/out elapsed time does not subtract unpaid breaks.',
+      ),
+      _ => reason,
+    };
+  }
 
   Widget _buildOverview() {
     final totalHours = _shifts.fold<double>(
@@ -708,7 +774,17 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
     final pendingRequests = _leaveRequests
         .where((request) => request['status'] == 'pending')
         .length;
-    final recentShifts = _shifts.take(3).toList();
+    final upcoming = _calendarEvents
+        .where(
+          (event) =>
+              (event['type'] == 'scheduled' || event['type'] == 'special') &&
+              (event['date'] as String? ?? '').compareTo(
+                    _dateKey(DateTime.now()),
+                  ) >=
+                  0,
+        )
+        .take(3)
+        .toList();
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 10, 24, 32),
@@ -741,30 +817,37 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               value: '$pendingRequests',
               caption: _t('En revisión', 'Awaiting review'),
             ),
+            if (_user?['compensation'] is Map)
+              _CompensationCard(
+                compensation: Map<String, dynamic>.from(
+                  _user!['compensation'] as Map,
+                ),
+                isEnglish: _isEnglish,
+              ),
           ],
         ),
         const SizedBox(height: 26),
         _SectionHeading(
-          title: _t('Actividad reciente', 'Recent activity'),
+          title: _t('Próximos turnos', 'Upcoming shifts'),
           subtitle: _t(
-            'Tus turnos más recientes por sucursal.',
-            'Your latest shifts by work location.',
+            'Consulta tus turnos programados y los días festivos.',
+            'Review upcoming scheduled shifts and public holidays.',
           ),
-          actionLabel: _t('Ver turnos', 'View shifts'),
+          actionLabel: _t('Abrir calendario', 'Open calendar'),
           onAction: () => setState(() => _selectedPage = 1),
         ),
         const SizedBox(height: 10),
-        if (recentShifts.isEmpty)
+        if (upcoming.isEmpty)
           _EmptyCard(
-            icon: Icons.schedule_outlined,
-            title: _t('Todavía no hay turnos', 'No shifts yet'),
+            icon: Icons.calendar_month_outlined,
+            title: _t('No hay próximos turnos', 'No upcoming shifts'),
             message: _t(
-              'Cuando registres tu primer turno aparecerá aquí.',
-              'Your shifts will appear here after your first clock-in.',
+              'Los turnos y feriados aparecerán aquí cuando estén programados.',
+              'Scheduled shifts and holidays will appear here.',
             ),
           )
         else
-          ...recentShifts.map(_shiftCard),
+          ...upcoming.map(_calendarEventCard),
         const SizedBox(height: 24),
         _SectionHeading(
           title: _t('Tus ubicaciones', 'Your locations'),
@@ -784,6 +867,476 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
           .whereType<Map>()
           .map(Map<String, dynamic>.from)
           .toList();
+
+  String _dateKey(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  List<Map<String, dynamic>> _eventsForDate(DateTime date) {
+    final key = _dateKey(date);
+    return _calendarEvents
+        .where((event) => event['date'] == key)
+        .toList(growable: false);
+  }
+
+  String _calendarMonthLabel(DateTime month) {
+    final names = _isEnglish
+        ? const [
+            'January',
+            'February',
+            'March',
+            'April',
+            'May',
+            'June',
+            'July',
+            'August',
+            'September',
+            'October',
+            'November',
+            'December',
+          ]
+        : const [
+            'Enero',
+            'Febrero',
+            'Marzo',
+            'Abril',
+            'Mayo',
+            'Junio',
+            'Julio',
+            'Agosto',
+            'Septiembre',
+            'Octubre',
+            'Noviembre',
+            'Diciembre',
+          ];
+    return '${names[month.month - 1]} ${month.year}';
+  }
+
+  Widget _buildCalendarPage() {
+    final firstOfMonth = DateTime.utc(
+      _calendarMonth.year,
+      _calendarMonth.month,
+    );
+    final daysInMonth = DateTime.utc(
+      _calendarMonth.year,
+      _calendarMonth.month + 1,
+      0,
+    ).day;
+    final startOffset = firstOfMonth.weekday - 1;
+    final weekdayLabels = _isEnglish
+        ? const ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+        : const ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+    final minMonth =
+        DateTime.tryParse(
+          (_calendarEvents.isNotEmpty
+              ? _calendarEvents.first['date'] as String? ?? ''
+              : ''),
+        ) ??
+        DateTime.now().subtract(const Duration(days: 30));
+    final maxMonth = DateTime.now().add(const Duration(days: 90));
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
+      children: [
+        _SectionHeading(
+          title: _t('Mi calendario', 'My calendar'),
+          subtitle: _t(
+            'Horarios semanales, turnos especiales, feriados y ausencias.',
+            'Weekly schedules, special shifts, holidays and time off.',
+          ),
+        ),
+        const SizedBox(height: 14),
+        Card(
+          elevation: 0,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: Color(0xFFE3EBE7)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: _t('Mes anterior', 'Previous month'),
+                      onPressed:
+                          _calendarMonth.year == minMonth.year &&
+                              _calendarMonth.month <= minMonth.month
+                          ? null
+                          : () => setState(
+                              () => _calendarMonth = DateTime(
+                                _calendarMonth.year,
+                                _calendarMonth.month - 1,
+                              ),
+                            ),
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Expanded(
+                      child: Text(
+                        _calendarMonthLabel(_calendarMonth),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: const Color(0xFF193A33),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: _t('Mes siguiente', 'Next month'),
+                      onPressed:
+                          _calendarMonth.year == maxMonth.year &&
+                              _calendarMonth.month >= maxMonth.month
+                          ? null
+                          : () => setState(
+                              () => _calendarMonth = DateTime(
+                                _calendarMonth.year,
+                                _calendarMonth.month + 1,
+                              ),
+                            ),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    for (final label in weekdayLabels)
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            label,
+                            style: const TextStyle(
+                              color: Color(0xFF687A73),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: startOffset + daysInMonth,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 7,
+                    mainAxisSpacing: 4,
+                    crossAxisSpacing: 4,
+                    childAspectRatio: 0.9,
+                  ),
+                  itemBuilder: (context, index) {
+                    if (index < startOffset) return const SizedBox.shrink();
+                    final date = DateTime(
+                      _calendarMonth.year,
+                      _calendarMonth.month,
+                      index - startOffset + 1,
+                    );
+                    final events = _eventsForDate(date);
+                    final selected =
+                        _dateKey(date) == _dateKey(_selectedCalendarDate);
+                    final hasHoliday = events.any(
+                      (event) => event['type'] == 'holiday',
+                    );
+                    final hasShift = events.any(
+                      (event) =>
+                          event['type'] == 'scheduled' ||
+                          event['type'] == 'special' ||
+                          event['type'] == 'actual',
+                    );
+                    final hasLeave = events.any(
+                      (event) => event['type'] == 'leave',
+                    );
+                    return Material(
+                      color: selected
+                          ? const Color(0xFF176B58)
+                          : hasHoliday
+                          ? const Color(0xFFFFF3DC)
+                          : const Color(0xFFF7F9F8),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () =>
+                            setState(() => _selectedCalendarDate = date),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '${date.day}',
+                              style: TextStyle(
+                                color: selected
+                                    ? Colors.white
+                                    : const Color(0xFF193A33),
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Wrap(
+                              spacing: 3,
+                              children: [
+                                if (hasShift)
+                                  _CalendarDot(
+                                    color: selected
+                                        ? Colors.white
+                                        : const Color(0xFF176B58),
+                                  ),
+                                if (hasHoliday)
+                                  _CalendarDot(
+                                    color: selected
+                                        ? Colors.white
+                                        : const Color(0xFFC17A1A),
+                                  ),
+                                if (hasLeave)
+                                  _CalendarDot(
+                                    color: selected
+                                        ? Colors.white
+                                        : const Color(0xFF5369AA),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          children: [
+            _CalendarLegend(
+              color: const Color(0xFF176B58),
+              label: _t('Turno', 'Shift'),
+            ),
+            _CalendarLegend(
+              color: const Color(0xFFC17A1A),
+              label: _t('Feriado', 'Holiday'),
+            ),
+            _CalendarLegend(
+              color: const Color(0xFF5369AA),
+              label: _t('Ausencia', 'Time off'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _SectionHeading(
+          title: _dateLabel(_selectedCalendarDate),
+          subtitle: _t(
+            'Eventos programados para esta fecha.',
+            'Scheduled events for this date.',
+          ),
+        ),
+        const SizedBox(height: 10),
+        ..._eventsForDate(_selectedCalendarDate).map(_calendarEventCard),
+        if (_eventsForDate(_selectedCalendarDate).isEmpty)
+          _EmptyCard(
+            icon: Icons.event_note_outlined,
+            title: _t('Sin eventos', 'No events'),
+            message: _t(
+              'No hay turnos, feriados ni ausencias en esta fecha.',
+              'There are no shifts, holidays or time off on this date.',
+            ),
+          ),
+      ],
+    );
+  }
+
+  String _dateLabel(DateTime date) {
+    final weekdays = _isEnglish
+        ? const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+        : const ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    return '${weekdays[date.weekday - 1]} ${_dateKey(date)}';
+  }
+
+  Widget _calendarEventCard(Map<String, dynamic> event) {
+    final type = event['type'] as String? ?? '';
+    if (type == 'holiday') {
+      return Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 9),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFF0D7A7)),
+        ),
+        child: ListTile(
+          leading: const _SoftIcon(
+            icon: Icons.celebration_outlined,
+            small: true,
+          ),
+          title: Text(
+            event['name'] as String? ?? '',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            '${event['location_name']} · ${event['jurisdiction']}'
+            '${event['requires_review'] == true ? ' · ${_t('verificar feriado', 'verify holiday')}' : ''}',
+          ),
+        ),
+      );
+    }
+
+    if (type == 'leave') {
+      final status = event['status'] as String? ?? 'pending';
+      final leaveType = event['leave_type'] as String? ?? '';
+      return Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 9),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFDCE2F2)),
+        ),
+        child: ListTile(
+          leading: const _SoftIcon(
+            icon: Icons.event_available_outlined,
+            small: true,
+          ),
+          title: Text(
+            '${_leaveTypeLabel(leaveType)} · ${_leaveStatusLabel(status)}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            '${_t('Ausencia', 'Time off')} · ${event['start_time'] ?? _t('Día completo', 'Full day')}'
+            '${event['end_time'] == null ? '' : ' — ${event['end_time']}'}',
+          ),
+        ),
+      );
+    }
+
+    final isActual = type == 'actual';
+    final isSpecial = type == 'special';
+    final estimate = event['holiday_work_pay'] is Map
+        ? Map<String, dynamic>.from(event['holiday_work_pay'] as Map)
+        : null;
+    final estimateAmount = estimate?['additional_gross_estimate'];
+    final estimateText = estimateAmount is num
+        ? '${_t('Adicional bruto estimado', 'Estimated gross add-on')}: '
+              '\$${estimateAmount.toStringAsFixed(2)} CAD'
+        : null;
+    final premiumOnly = estimate?['additional_work_premium_estimate'];
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 9),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE3EBE7)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _SoftIcon(icon: Icons.schedule, small: true),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    event['location_name'] as String? ?? '',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                _StatusBadge(
+                  status: isActual ? 'closed' : 'open',
+                  label: isActual
+                      ? _t('Registrado', 'Recorded')
+                      : isSpecial
+                      ? _t('Turno especial', 'Special shift')
+                      : _t('Programado', 'Scheduled'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '${event['location_name']} · ${event['timezone']}',
+              style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              '${event['start_time'] ?? '—'} — ${event['end_time'] ?? _t('En curso', 'In progress')}'
+              '${event['hours'] is num ? ' · ${event['hours']} h' : ''}',
+            ),
+            if (event['overlaps_approved_absence'] == true) ...[
+              const SizedBox(height: 8),
+              Text(
+                _t(
+                  'Este turno coincide con una ausencia aprobada. Contacta a tu manager para confirmar.',
+                  'This shift overlaps approved time off. Contact your manager to confirm.',
+                ),
+                style: const TextStyle(
+                  color: Color(0xFF9A641E),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            if (event['holiday_name'] is String) ...[
+              const SizedBox(height: 8),
+              Text(
+                '${_t('Feriado trabajado', 'Holiday shift')}: ${event['holiday_name']}',
+                style: const TextStyle(
+                  color: Color(0xFF9A641E),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (estimateText != null)
+                Text(
+                  estimateText,
+                  style: const TextStyle(color: Color(0xFF35564C)),
+                ),
+              if (estimateText == null && premiumOnly is num && premiumOnly > 0)
+                Text(
+                  _t(
+                    'Prima base estimada: \$${premiumOnly.toStringAsFixed(2)} CAD; total pendiente de historial de nómina.',
+                    'Base premium estimate: \$${premiumOnly.toStringAsFixed(2)} CAD; total pending payroll history.',
+                  ),
+                  style: const TextStyle(color: Color(0xFF35564C)),
+                ),
+              if (estimate?['substitute_paid_day_owed_estimate'] is num)
+                Text(
+                  _t(
+                    'Día sustituto estimado pendiente.',
+                    'Estimated substitute paid day is outstanding.',
+                  ),
+                ),
+              if (estimate?['review_required'] == true) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _t(
+                    'Estimación preliminar · requiere revisión:',
+                    'Preliminary estimate · review required:',
+                  ),
+                  style: const TextStyle(
+                    color: Color(0xFF9A641E),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                ...(estimate?['review_reasons'] as List? ?? const []).map(
+                  (reason) => Text(
+                    '• ${_holidayReviewReason(reason)}',
+                    style: const TextStyle(
+                      color: Color(0xFF9A641E),
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildShiftsPage() {
     return ListView(
@@ -1243,6 +1796,110 @@ class _MetricCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CompensationCard extends StatelessWidget {
+  const _CompensationCard({
+    required this.compensation,
+    required this.isEnglish,
+  });
+
+  final Map<String, dynamic> compensation;
+  final bool isEnglish;
+
+  @override
+  Widget build(BuildContext context) {
+    final annual = compensation['compensation_type'] == 'annual_salary';
+    final amount = (compensation['gross_amount'] as num?)?.toDouble() ?? 0;
+    final formatted = amount.toStringAsFixed(2);
+    return SizedBox(
+      width: 250,
+      child: Card(
+        elevation: 0,
+        color: const Color(0xFF123B34),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.all(17),
+          child: Row(
+            children: [
+              const _SoftIcon(icon: Icons.payments_outlined, small: true),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '\$$formatted CAD${annual ? ' / año' : ' / hora'}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      annual
+                          ? (isEnglish
+                                ? 'Gross annual salary'
+                                : 'Salario bruto anual')
+                          : (isEnglish
+                                ? 'Gross hourly rate'
+                                : 'Tarifa bruta por hora'),
+                      style: const TextStyle(
+                        color: Color(0xFFD4E5DF),
+                        fontSize: 12,
+                      ),
+                    ),
+                    Text(
+                      isEnglish
+                          ? 'No tax deductions estimated'
+                          : 'Sin estimación de deducciones',
+                      style: const TextStyle(
+                        color: Color(0xFFB7E2D3),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CalendarDot extends StatelessWidget {
+  const _CalendarDot({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 5,
+      height: 5,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+class _CalendarLegend extends StatelessWidget {
+  const _CalendarLegend({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _CalendarDot(color: color),
+        const SizedBox(width: 6),
+        Text(label, style: const TextStyle(color: Color(0xFF687A73))),
+      ],
     );
   }
 }
