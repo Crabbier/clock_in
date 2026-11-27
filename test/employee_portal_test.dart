@@ -1,37 +1,52 @@
+import 'dart:convert';
+
 import 'package:clock_in_clock_out/data/employee_api.dart';
 import 'package:clock_in_clock_out/features/employee/employee_portal_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'dart:convert';
 
 void main() {
-  testWidgets('employee portal has Spanish and English sign-in copy', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EmployeePortalScreen(
-          api: EmployeeApi(
-            baseUrl: 'https://api.example.test/',
-            client: MockClient(
-              (_) async => throw StateError('Unexpected API call'),
+  testWidgets(
+    'employee portal defaults to English and supports French and Spanish',
+    (tester) async {
+      var locale = const Locale('en');
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) => MaterialApp(
+            locale: locale,
+            supportedLocales: const [Locale('en'), Locale('fr'), Locale('es')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: EmployeePortalScreen(
+              api: EmployeeApi(
+                baseUrl: 'https://api.example.test/',
+                client: MockClient(
+                  (_) async => throw StateError('Unexpected API call'),
+                ),
+              ),
+              onLocaleChanged: (value) => setState(() => locale = value),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    expect(find.text('Bienvenido de nuevo'), findsOneWidget);
-    expect(find.text('Correo electrónico'), findsOneWidget);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Email address'), findsOneWidget);
 
-    await tester.tap(find.text('EN'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('FR'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Welcome back'), findsOneWidget);
-    expect(find.text('Email address'), findsOneWidget);
-  });
+      expect(find.text('Bon retour'), findsOneWidget);
+      expect(find.text('Adresse courriel'), findsOneWidget);
+
+      await tester.tap(find.text('ES'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bienvenido de nuevo'), findsOneWidget);
+      expect(find.text('Correo electrónico'), findsOneWidget);
+    },
+  );
 
   testWidgets('employee calendar shows a holiday from the API', (tester) async {
     final today = DateTime.now();
@@ -91,22 +106,27 @@ void main() {
       }),
     );
 
-    await tester.pumpWidget(MaterialApp(home: EmployeePortalScreen(api: api)));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        home: EmployeePortalScreen(api: api, onLocaleChanged: (_) {}),
+      ),
+    );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Correo electrónico'),
+      find.widgetWithText(TextField, 'Email address'),
       'alex@example.test',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Contraseña'),
+      find.widgetWithText(TextField, 'Password'),
       'temporary-password',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Iniciar sesión'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Calendario').last);
+    await tester.tap(find.text('Calendar').last);
     await tester.pumpAndSettle();
 
     expect(calendarWasRequested, isTrue);
-    expect(find.text('Mi calendario'), findsOneWidget);
+    expect(find.text('My calendar'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Christmas Day'),
       250,

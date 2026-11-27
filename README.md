@@ -14,13 +14,15 @@ REST API and MySQL/MariaDB.
   location form's default time zone.
 - Employees can clock only at assigned locations; the API selects a matching
   location from device GPS and requires clock-out at the same location.
-- Bilingual Spanish/English employee portal for private shift history and
+- English-default trilingual English/French/Spanish kiosk, admin portal, and
+  employee portal.
+- Employee portal for private shift history and
   vacation, sick-leave, or other time-off requests, including partial days.
 - Managers review requests for assigned locations; decisions and employee
   withdrawals are stored in an audit history.
 - Employee portal accounts are provisioned by admins with a one-time temporary
   password and a required password change at first sign-in.
-- Employees can view a bilingual 90-day calendar with recurring schedules,
+- Employees can view a trilingual 90-day calendar with recurring schedules,
   special shifts, actual attendance, approved/pending leave, and jurisdiction
   holidays. Admins can maintain effective-dated gross hourly/annual pay,
   weekly schedules, special shifts, and payroll reference totals.
@@ -65,6 +67,9 @@ For production, use the HTTPS address of the deployed API. If hosting the API
 under a path such as `https://example.com/api/v1/`, use that full base URL
 instead. The kiosk build appends `clock-events`; admin and employee portal
 builds append their respective API paths.
+
+The app opens in English by default. Use the `EN`, `FR`, and `ES` language
+selector in the kiosk, admin portal, or employee portal to switch languages.
 
 The kiosk is the default app mode. Build a separate web artifact with
 `--dart-define=APP_MODE=admin` for the administration portal. Admin sessions

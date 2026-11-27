@@ -1,13 +1,22 @@
+import '../../l10n/ui_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/admin_api.dart';
 import '../../location/address_geocoding_service.dart';
+import '../../l10n/language_picker.dart';
 
 class AdminScreen extends StatefulWidget {
-  const AdminScreen({required this.api, super.key});
+  const AdminScreen({
+    required this.api,
+    required this.locale,
+    required this.onLocaleChanged,
+    super.key,
+  });
 
   final AdminApi api;
+  final Locale locale;
+  final ValueChanged<Locale> onLocaleChanged;
 
   @override
   State<AdminScreen> createState() => _AdminScreenState();
@@ -115,7 +124,7 @@ class _AdminScreenState extends State<AdminScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(SnackBar(content: LocalizedText(message)));
   }
 
   Future<void> _createOrEditLocation({Map<String, dynamic>? location}) async {
@@ -475,11 +484,13 @@ class _AdminScreenState extends State<AdminScreen> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Historial de correcciones'),
+          title: const LocalizedText('Historial de correcciones'),
           content: SizedBox(
             width: 520,
             child: changes.isEmpty
-                ? const Text('Este turno todavía no tiene correcciones.')
+                ? const LocalizedText(
+                    'Este turno todavía no tiene correcciones.',
+                  )
                 : ListView.separated(
                     shrinkWrap: true,
                     itemCount: changes.length,
@@ -488,8 +499,8 @@ class _AdminScreenState extends State<AdminScreen> {
                       final change = changes[index];
                       return ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(change['reason'] as String? ?? ''),
-                        subtitle: Text(
+                        title: LocalizedText(change['reason'] as String? ?? ''),
+                        subtitle: LocalizedText(
                           'Por ${change['changed_by'] ?? '—'} · '
                           '${_formatUtc(change['created_at_utc'])}',
                         ),
@@ -500,7 +511,7 @@ class _AdminScreenState extends State<AdminScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cerrar'),
+              child: const LocalizedText('Cerrar'),
             ),
           ],
         ),
@@ -529,14 +540,17 @@ class _AdminScreenState extends State<AdminScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
+        title: LocalizedText(title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(description),
+            LocalizedText(description),
             const SizedBox(height: 18),
-            Text(label, style: const TextStyle(color: Color(0xFF687A73))),
+            LocalizedText(
+              label,
+              style: const TextStyle(color: Color(0xFF687A73)),
+            ),
             const SizedBox(height: 4),
             SelectableText(
               credential,
@@ -555,11 +569,11 @@ class _AdminScreenState extends State<AdminScreen> {
               _showMessage('Código copiado.');
             },
             icon: const Icon(Icons.copy),
-            label: const Text('Copiar'),
+            label: const LocalizedText('Copiar'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Listo'),
+            child: const LocalizedText('Listo'),
           ),
         ],
       ),
@@ -574,16 +588,16 @@ class _AdminScreenState extends State<AdminScreen> {
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: Text(title),
-            content: Text(message),
+            title: LocalizedText(title),
+            content: LocalizedText(message),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancelar'),
+                child: const LocalizedText('Cancelar'),
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: Text(confirmLabel),
+                child: LocalizedText(confirmLabel),
               ),
             ],
           ),
@@ -619,14 +633,22 @@ class _AdminScreenState extends State<AdminScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const _AdminBrand(),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: LanguagePicker(
+                          locale: widget.locale,
+                          onChanged: widget.onLocaleChanged,
+                          compact: true,
+                        ),
+                      ),
                       const SizedBox(height: 28),
-                      Text(
+                      LocalizedText(
                         'Panel de administración',
                         style: Theme.of(context).textTheme.headlineSmall
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
+                      const LocalizedText(
                         'Inicia sesión con tu cuenta de trabajo.',
                         style: TextStyle(color: Color(0xFF687A73)),
                       ),
@@ -635,8 +657,11 @@ class _AdminScreenState extends State<AdminScreen> {
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
                         autofillHints: const [AutofillHints.username],
-                        decoration: const InputDecoration(
-                          labelText: 'Correo electrónico',
+                        decoration: InputDecoration(
+                          labelText: translateUiText(
+                            'Correo electrónico',
+                            Localizations.localeOf(context),
+                          ),
                           prefixIcon: Icon(Icons.email_outlined),
                           border: OutlineInputBorder(),
                         ),
@@ -647,8 +672,11 @@ class _AdminScreenState extends State<AdminScreen> {
                         controller: _passwordController,
                         obscureText: true,
                         autofillHints: const [AutofillHints.password],
-                        decoration: const InputDecoration(
-                          labelText: 'Contraseña',
+                        decoration: InputDecoration(
+                          labelText: translateUiText(
+                            'Contraseña',
+                            Localizations.localeOf(context),
+                          ),
                           prefixIcon: Icon(Icons.lock_outline),
                           border: OutlineInputBorder(),
                         ),
@@ -671,7 +699,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : const Text('Iniciar sesión'),
+                            : const LocalizedText('Iniciar sesión'),
                       ),
                     ],
                   ),
@@ -707,22 +735,22 @@ class _AdminScreenState extends State<AdminScreen> {
                   NavigationRailDestination(
                     icon: Icon(Icons.badge_outlined),
                     selectedIcon: Icon(Icons.badge),
-                    label: Text('Empleados'),
+                    label: LocalizedText('Empleados'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.store_outlined),
                     selectedIcon: Icon(Icons.store),
-                    label: Text('Sucursales'),
+                    label: LocalizedText('Sucursales'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.schedule_outlined),
                     selectedIcon: Icon(Icons.schedule),
-                    label: Text('Turnos'),
+                    label: LocalizedText('Turnos'),
                   ),
                   NavigationRailDestination(
                     icon: Icon(Icons.event_available_outlined),
                     selectedIcon: Icon(Icons.event_available),
-                    label: Text('Ausencias'),
+                    label: LocalizedText('Ausencias'),
                   ),
                 ],
               ),
@@ -798,15 +826,15 @@ class _AdminScreenState extends State<AdminScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                LocalizedText(
                   title,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     color: const Color(0xFF193A33),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                Text(
-                  '${_user?['email']} · ${_isAdmin ? 'Administrador' : 'Manager'}',
+                LocalizedText(
+                  '${_user?['email']} · ${translateUiText(_isAdmin ? 'Administrador' : 'Manager', widget.locale)}',
                   style: const TextStyle(color: Color(0xFF687A73)),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -814,12 +842,24 @@ class _AdminScreenState extends State<AdminScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Actualizar',
+            tooltip: translateUiText(
+              'Actualizar',
+              Localizations.localeOf(context),
+            ),
             onPressed: _isLoading ? null : _refresh,
             icon: const Icon(Icons.refresh),
           ),
+          LanguagePicker(
+            locale: widget.locale,
+            onChanged: widget.onLocaleChanged,
+            compact: true,
+          ),
+          const SizedBox(width: 8),
           IconButton(
-            tooltip: 'Cerrar sesión',
+            tooltip: translateUiText(
+              'Cerrar sesión',
+              Localizations.localeOf(context),
+            ),
             onPressed: _signOut,
             icon: const Icon(Icons.logout),
           ),
@@ -850,7 +890,7 @@ class _AdminScreenState extends State<AdminScreen> {
           action: FilledButton.icon(
             onPressed: _createEmployee,
             icon: const Icon(Icons.person_add_alt_1),
-            label: const Text('Añadir empleado'),
+            label: const LocalizedText('Añadir empleado'),
           ),
         ),
         const SizedBox(height: 12),
@@ -903,13 +943,24 @@ class _AdminScreenState extends State<AdminScreen> {
     final portalEmail = employee['portal_email'] as String?;
     final grossAmount = (employee['gross_amount'] as num?)?.toDouble();
     final compensationType = employee['compensation_type'] as String?;
+    final locale = widget.locale;
+    final isFrench = locale.languageCode == 'fr';
+    final isSpanish = locale.languageCode == 'es';
     final compensationLabel = !_isAdmin
-        ? 'Pago privado'
+        ? translateUiText('Pago privado', locale)
         : grossAmount == null
-        ? 'Pago sin configurar'
+        ? translateUiText('Pago sin configurar', locale)
         : compensationType == 'annual_salary'
-        ? '\$${grossAmount.toStringAsFixed(2)} CAD / año'
-        : '\$${grossAmount.toStringAsFixed(2)} CAD / hora';
+        ? '\$${grossAmount.toStringAsFixed(2)} CAD / ${isFrench
+              ? 'an'
+              : isSpanish
+              ? 'año'
+              : 'year'}'
+        : '\$${grossAmount.toStringAsFixed(2)} CAD / ${isFrench
+              ? 'heure'
+              : isSpanish
+              ? 'hora'
+              : 'hour'}';
     final locations = (employee['locations'] as List? ?? const [])
         .whereType<Map>()
         .map((item) => item['name'] as String? ?? '')
@@ -930,7 +981,7 @@ class _AdminScreenState extends State<AdminScreen> {
             backgroundColor: active
                 ? const Color(0xFFDCEFE8)
                 : const Color(0xFFE9ECEA),
-            child: Text(
+            child: LocalizedText(
               (employee['full_name'] as String? ?? '?')
                   .trim()
                   .characters
@@ -942,19 +993,22 @@ class _AdminScreenState extends State<AdminScreen> {
               ),
             ),
           ),
-          title: Text(
+          title: LocalizedText(
             employee['full_name'] as String? ?? '',
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
-          subtitle: Text(
-            '$locations\n${active ? 'Activo' : 'Inactivo'}'
-            '${employee['has_open_shift'] == true ? ' · Turno abierto' : ''}\n'
+          subtitle: LocalizedText(
+            '$locations\n${translateUiText(active ? 'Activo' : 'Inactivo', locale)}'
+            '${employee['has_open_shift'] == true ? ' · ${translateUiText('Turno abierto', locale)}' : ''}\n'
             '$compensationLabel\n'
-            '${hasPortalAccount ? 'Portal: ${portalEmail ?? 'Activo'}' : 'Sin acceso al portal'}',
+            '${hasPortalAccount ? '${translateUiText('Portal', locale)}: ${portalEmail ?? translateUiText('Activo', locale)}' : translateUiText('Sin acceso al portal', locale)}',
           ),
           isThreeLine: true,
           trailing: PopupMenuButton<String>(
-            tooltip: 'Acciones',
+            tooltip: translateUiText(
+              'Acciones',
+              Localizations.localeOf(context),
+            ),
             onSelected: (action) {
               if (action == 'pin') _resetPin(employee);
               if (action == 'status' && _isAdmin) _toggleEmployee(employee);
@@ -980,7 +1034,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 value: 'locations',
                 child: ListTile(
                   leading: Icon(Icons.store_mall_directory_outlined),
-                  title: Text('Editar sucursales'),
+                  title: LocalizedText('Editar sucursales'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -989,7 +1043,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   value: 'employment',
                   child: ListTile(
                     leading: Icon(Icons.edit_note_outlined),
-                    title: Text('Editar perfil, pago y horario'),
+                    title: LocalizedText('Editar perfil, pago y horario'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -998,7 +1052,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   value: 'special_shift',
                   child: ListTile(
                     leading: Icon(Icons.event_available_outlined),
-                    title: Text('Programar turno especial'),
+                    title: LocalizedText('Programar turno especial'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -1007,7 +1061,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   value: 'manage_special_shifts',
                   child: ListTile(
                     leading: Icon(Icons.event_busy_outlined),
-                    title: Text('Cancelar turno especial'),
+                    title: LocalizedText('Cancelar turno especial'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -1016,7 +1070,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   value: 'pay_history',
                   child: ListTile(
                     leading: Icon(Icons.upload_file_outlined),
-                    title: Text('Importar historial de nómina'),
+                    title: LocalizedText('Importar historial de nómina'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -1024,7 +1078,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 value: 'pin',
                 child: ListTile(
                   leading: Icon(Icons.password),
-                  title: Text('Restablecer código'),
+                  title: LocalizedText('Restablecer código'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -1037,7 +1091,7 @@ class _AdminScreenState extends State<AdminScreen> {
                           ? Icons.lock_reset_outlined
                           : Icons.person_add_alt_1,
                     ),
-                    title: Text(
+                    title: LocalizedText(
                       hasPortalAccount
                           ? 'Restablecer acceso al portal'
                           : 'Crear acceso al portal',
@@ -1050,7 +1104,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   value: 'status',
                   child: ListTile(
                     leading: Icon(active ? Icons.person_off : Icons.person),
-                    title: Text(active ? 'Desactivar' : 'Activar'),
+                    title: LocalizedText(active ? 'Desactivar' : 'Activar'),
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -1073,7 +1127,7 @@ class _AdminScreenState extends State<AdminScreen> {
               ? FilledButton.icon(
                   onPressed: () => _createOrEditLocation(),
                   icon: const Icon(Icons.add_business),
-                  label: const Text('Añadir sucursal'),
+                  label: const LocalizedText('Añadir sucursal'),
                 )
               : null,
         ),
@@ -1092,6 +1146,11 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Widget _locationCard(Map<String, dynamic> location) {
     final active = location['is_active'] == true;
+    final locale = Localizations.localeOf(context);
+    final jurisdiction = translateUiText(
+      _jurisdictionLabel(location['jurisdiction'] as String? ?? 'ON'),
+      locale,
+    );
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
@@ -1109,7 +1168,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 const Icon(Icons.storefront_outlined, color: Color(0xFF176B58)),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
+                  child: LocalizedText(
                     location['name'] as String? ?? '',
                     style: const TextStyle(
                       fontSize: 17,
@@ -1123,19 +1182,24 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
                 if (_isAdmin)
                   IconButton(
-                    tooltip: 'Editar sucursal',
+                    tooltip: translateUiText(
+                      'Editar sucursal',
+                      Localizations.localeOf(context),
+                    ),
                     onPressed: () => _createOrEditLocation(location: location),
                     icon: const Icon(Icons.edit_outlined),
                   ),
               ],
             ),
             const SizedBox(height: 8),
-            Text(location['address'] as String? ?? ''),
+            LocalizedText(location['address'] as String? ?? ''),
             const SizedBox(height: 8),
-            Text(
-              'Radio ${location['radius_meters']} m · precisión máx. '
+            LocalizedText(
+              '${translateUiText('Radio', locale)} '
+              '${location['radius_meters']} m · '
+              '${translateUiText('Precisión máx.', locale)} '
               '${location['max_accuracy_meters']} m · '
-              '${location['timezone']} · ${_jurisdictionLabel(location['jurisdiction'] as String? ?? 'ON')}',
+              '${location['timezone']} · $jurisdiction',
               style: const TextStyle(color: Color(0xFF687A73)),
             ),
           ],
@@ -1173,7 +1237,7 @@ class _AdminScreenState extends State<AdminScreen> {
           action: OutlinedButton.icon(
             onPressed: _isLoading ? null : _refresh,
             icon: const Icon(Icons.refresh),
-            label: const Text('Actualizar'),
+            label: const LocalizedText('Actualizar'),
           ),
         ),
         const SizedBox(height: 14),
@@ -1185,20 +1249,23 @@ class _AdminScreenState extends State<AdminScreen> {
               width: 230,
               child: DropdownButtonFormField<int?>(
                 initialValue: _shiftLocationFilter,
-                decoration: const InputDecoration(
-                  labelText: 'Todas las sucursales',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Todas las sucursales',
+                    Localizations.localeOf(context),
+                  ),
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 items: [
                   const DropdownMenuItem<int?>(
                     value: null,
-                    child: Text('Todas las sucursales'),
+                    child: LocalizedText('Todas las sucursales'),
                   ),
                   ..._locations.map(
                     (location) => DropdownMenuItem<int?>(
                       value: location['id'] as int,
-                      child: Text(location['name'] as String),
+                      child: LocalizedText(location['name'] as String),
                     ),
                   ),
                 ],
@@ -1212,15 +1279,24 @@ class _AdminScreenState extends State<AdminScreen> {
               width: 180,
               child: DropdownButtonFormField<String>(
                 initialValue: _shiftStatus,
-                decoration: const InputDecoration(
-                  labelText: 'Estado',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Estado',
+                    Localizations.localeOf(context),
+                  ),
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'all', child: Text('Todos')),
-                  DropdownMenuItem(value: 'open', child: Text('Abiertos')),
-                  DropdownMenuItem(value: 'closed', child: Text('Cerrados')),
+                  DropdownMenuItem(value: 'all', child: LocalizedText('Todos')),
+                  DropdownMenuItem(
+                    value: 'open',
+                    child: LocalizedText('Abiertos'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'closed',
+                    child: LocalizedText('Cerrados'),
+                  ),
                 ],
                 onChanged: (value) {
                   if (value == null) return;
@@ -1261,7 +1337,7 @@ class _AdminScreenState extends State<AdminScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: LocalizedText(
                     shift['employee_name'] as String? ?? '',
                     style: const TextStyle(
                       fontSize: 16,
@@ -1275,7 +1351,10 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
                 const SizedBox(width: 4),
                 PopupMenuButton<String>(
-                  tooltip: 'Acciones del turno',
+                  tooltip: translateUiText(
+                    'Acciones del turno',
+                    Localizations.localeOf(context),
+                  ),
                   onSelected: (action) {
                     if (action == 'adjust') _adjustShift(shift);
                     if (action == 'history') _showAdjustments(shift);
@@ -1285,7 +1364,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       value: 'adjust',
                       child: ListTile(
                         leading: Icon(Icons.edit_calendar_outlined),
-                        title: Text('Corregir turno'),
+                        title: LocalizedText('Corregir turno'),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
@@ -1293,7 +1372,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       value: 'history',
                       child: ListTile(
                         leading: Icon(Icons.history),
-                        title: Text('Ver auditoría'),
+                        title: LocalizedText('Ver auditoría'),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
@@ -1302,7 +1381,7 @@ class _AdminScreenState extends State<AdminScreen> {
               ],
             ),
             const SizedBox(height: 4),
-            Text(
+            LocalizedText(
               '${shift['location_name']} · ${shift['timezone']}',
               style: const TextStyle(color: Color(0xFF687A73)),
             ),
@@ -1342,15 +1421,27 @@ class _AdminScreenState extends State<AdminScreen> {
           width: 220,
           child: DropdownButtonFormField<String>(
             initialValue: _leaveStatus,
-            decoration: const InputDecoration(
-              labelText: 'Estado de solicitud',
+            decoration: InputDecoration(
+              labelText: translateUiText(
+                'Estado de solicitud',
+                Localizations.localeOf(context),
+              ),
               isDense: true,
             ),
             items: const [
-              DropdownMenuItem(value: 'pending', child: Text('Pendientes')),
-              DropdownMenuItem(value: 'approved', child: Text('Aprobadas')),
-              DropdownMenuItem(value: 'rejected', child: Text('Rechazadas')),
-              DropdownMenuItem(value: 'all', child: Text('Todas')),
+              DropdownMenuItem(
+                value: 'pending',
+                child: LocalizedText('Pendientes'),
+              ),
+              DropdownMenuItem(
+                value: 'approved',
+                child: LocalizedText('Aprobadas'),
+              ),
+              DropdownMenuItem(
+                value: 'rejected',
+                child: LocalizedText('Rechazadas'),
+              ),
+              DropdownMenuItem(value: 'all', child: LocalizedText('Todas')),
             ],
             onChanged: (value) {
               if (value == null) return;
@@ -1411,7 +1502,7 @@ class _AdminScreenState extends State<AdminScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: LocalizedText(
                     request['employee_name'] as String? ?? '',
                     style: const TextStyle(
                       fontSize: 16,
@@ -1426,7 +1517,7 @@ class _AdminScreenState extends State<AdminScreen> {
               ],
             ),
             const SizedBox(height: 5),
-            Text(
+            LocalizedText(
               '$leaveLabel · ${request['location_name']}',
               style: const TextStyle(color: Color(0xFF687A73)),
             ),
@@ -1445,14 +1536,14 @@ class _AdminScreenState extends State<AdminScreen> {
             ),
             if ((request['reason'] as String?)?.isNotEmpty == true) ...[
               const SizedBox(height: 12),
-              Text(
+              LocalizedText(
                 'Nota: ${request['reason']}',
                 style: const TextStyle(color: Color(0xFF35564C)),
               ),
             ],
             if ((request['decision_note'] as String?)?.isNotEmpty == true) ...[
               const SizedBox(height: 8),
-              Text(
+              LocalizedText(
                 'Respuesta: ${request['decision_note']}',
                 style: const TextStyle(color: Color(0xFF687A73)),
               ),
@@ -1466,12 +1557,12 @@ class _AdminScreenState extends State<AdminScreen> {
                   FilledButton.icon(
                     onPressed: () => _reviewLeaveRequest(request, 'approved'),
                     icon: const Icon(Icons.check),
-                    label: const Text('Aprobar'),
+                    label: const LocalizedText('Aprobar'),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _reviewLeaveRequest(request, 'rejected'),
                     icon: const Icon(Icons.close),
-                    label: const Text('Rechazar'),
+                    label: const LocalizedText('Rechazar'),
                   ),
                 ],
               ),
@@ -1494,14 +1585,17 @@ class _AdminScreenState extends State<AdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              LocalizedText(
                 title,
                 style: Theme.of(
                   context,
                 ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(color: Color(0xFF687A73))),
+              LocalizedText(
+                subtitle,
+                style: const TextStyle(color: Color(0xFF687A73)),
+              ),
             ],
           ),
         ),
@@ -1539,7 +1633,7 @@ class _AdminBrand extends StatelessWidget {
         ),
         if (!compact) ...[
           const SizedBox(width: 12),
-          const Text(
+          const LocalizedText(
             'PUNCH',
             style: TextStyle(
               color: Color(0xFF123B34),
@@ -1562,7 +1656,7 @@ class _ApiConfigurationMessage extends StatelessWidget {
       body: Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text(
+          child: LocalizedText(
             'La dirección del API no está configurada. Define API_BASE_URL para iniciar el panel.',
             textAlign: TextAlign.center,
           ),
@@ -1592,7 +1686,7 @@ class _InlineNotice extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(message, style: TextStyle(color: foreground)),
+      child: LocalizedText(message, style: TextStyle(color: foreground)),
     );
   }
 }
@@ -1628,8 +1722,14 @@ class _SummaryCard extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(value, style: Theme.of(context).textTheme.titleLarge),
-                  Text(label, style: const TextStyle(color: Color(0xFF687A73))),
+                  LocalizedText(
+                    value,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  LocalizedText(
+                    label,
+                    style: const TextStyle(color: Color(0xFF687A73)),
+                  ),
                 ],
               ),
             ],
@@ -1664,9 +1764,12 @@ class _EmptyState extends StatelessWidget {
         children: [
           Icon(icon, size: 38, color: const Color(0xFF176B58)),
           const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          LocalizedText(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 6),
-          Text(
+          LocalizedText(
             message,
             textAlign: TextAlign.center,
             style: const TextStyle(color: Color(0xFF687A73)),
@@ -1692,7 +1795,7 @@ class _StatusPill extends StatelessWidget {
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(24),
       ),
-      child: Text(
+      child: LocalizedText(
         label,
         style: TextStyle(
           color: color,
@@ -1715,11 +1818,14 @@ class _ShiftTime extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        LocalizedText(
           label,
           style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
         ),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+        LocalizedText(
+          value,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }
@@ -1765,14 +1871,14 @@ class _EmployeePortalAccountDialogState
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Crear acceso al portal'),
+      title: const LocalizedText('Crear acceso al portal'),
       content: SizedBox(
         width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            LocalizedText(
               'Se configurará una cuenta personal para ${widget.employeeName}.',
             ),
             const SizedBox(height: 14),
@@ -1780,20 +1886,26 @@ class _EmployeePortalAccountDialogState
               controller: _email,
               autofocus: true,
               keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: 'Correo del empleado',
+              decoration: InputDecoration(
+                labelText: translateUiText(
+                  'Correo del empleado',
+                  Localizations.localeOf(context),
+                ),
                 prefixIcon: Icon(Icons.email_outlined),
               ),
               onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 10),
-            const Text(
+            const LocalizedText(
               'Se generará una contraseña temporal de un solo uso. El empleado tendrá que cambiarla al entrar.',
               style: TextStyle(color: Color(0xFF687A73)),
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: Color(0xFF9A3E32))),
+              LocalizedText(
+                _error!,
+                style: const TextStyle(color: Color(0xFF9A3E32)),
+              ),
             ],
           ],
         ),
@@ -1801,9 +1913,12 @@ class _EmployeePortalAccountDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Crear acceso')),
+        FilledButton(
+          onPressed: _submit,
+          child: const LocalizedText('Crear acceso'),
+        ),
       ],
     );
   }
@@ -1831,14 +1946,16 @@ class _LeaveDecisionDialogState extends State<_LeaveDecisionDialog> {
   Widget build(BuildContext context) {
     final approved = widget.decision == 'approved';
     return AlertDialog(
-      title: Text(approved ? 'Aprobar solicitud' : 'Rechazar solicitud'),
+      title: LocalizedText(
+        approved ? 'Aprobar solicitud' : 'Rechazar solicitud',
+      ),
       content: SizedBox(
         width: 440,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            LocalizedText(
               approved
                   ? 'Confirma que deseas aprobar esta ausencia.'
                   : 'Confirma que deseas rechazar esta ausencia.',
@@ -1848,8 +1965,11 @@ class _LeaveDecisionDialogState extends State<_LeaveDecisionDialog> {
               controller: _note,
               maxLength: 500,
               maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Nota para el empleado (opcional)',
+              decoration: InputDecoration(
+                labelText: translateUiText(
+                  'Nota para el empleado (opcional)',
+                  Localizations.localeOf(context),
+                ),
                 alignLabelWithHint: true,
               ),
             ),
@@ -1859,11 +1979,11 @@ class _LeaveDecisionDialogState extends State<_LeaveDecisionDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _note.text.trim()),
-          child: Text(approved ? 'Aprobar' : 'Rechazar'),
+          child: LocalizedText(approved ? 'Aprobar' : 'Rechazar'),
         ),
       ],
     );
@@ -2180,29 +2300,37 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Empleado · ${_employee['full_name']}'),
+      title: LocalizedText('Empleado · ${_employee['full_name']}'),
       content: SizedBox(
         width: 820,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              const LocalizedText(
                 'Perfil',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'Nombre completo'),
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Nombre completo',
+                    Localizations.localeOf(context),
+                  ),
+                ),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: _portalEmail,
                 keyboardType: TextInputType.emailAddress,
                 enabled: _hasPortalAccount,
-                decoration: const InputDecoration(
-                  labelText: 'Correo del portal del empleado',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Correo del portal del empleado',
+                    Localizations.localeOf(context),
+                  ),
                   helperText:
                       'Crea o restablece el acceso desde las acciones del empleado.',
                 ),
@@ -2214,26 +2342,22 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                 children: [
                   SizedBox(
                     width: 220,
-                    child: TextField(
+                    child: _DatePickerField(
                       controller: _hiredOn,
-                      decoration: const InputDecoration(
-                        labelText: 'Fecha contratación (YYYY-MM-DD)',
-                      ),
+                      label: 'Fecha contratación (YYYY-MM-DD)',
                     ),
                   ),
                   SizedBox(
                     width: 220,
-                    child: TextField(
+                    child: _DatePickerField(
                       controller: _effectiveFrom,
-                      decoration: const InputDecoration(
-                        labelText: 'Vigente desde (YYYY-MM-DD)',
-                      ),
+                      label: 'Vigente desde (YYYY-MM-DD)',
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
-              const Text(
+              const LocalizedText(
                 'Sucursales asignadas',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
@@ -2242,7 +2366,7 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                 children: widget.locations.map((location) {
                   final id = location['id'] as int;
                   return FilterChip(
-                    label: Text(location['name'] as String),
+                    label: LocalizedText(location['name'] as String),
                     selected: _selectedLocationIds.contains(id),
                     onSelected: (selected) {
                       setState(() {
@@ -2265,7 +2389,7 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                 }).toList(),
               ),
               const SizedBox(height: 18),
-              const Text(
+              const LocalizedText(
                 'Compensación bruta (CAD)',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
@@ -2278,15 +2402,20 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                     width: 190,
                     child: DropdownButtonFormField<String>(
                       initialValue: _compensationType,
-                      decoration: const InputDecoration(labelText: 'Modalidad'),
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Modalidad',
+                          Localizations.localeOf(context),
+                        ),
+                      ),
                       items: const [
                         DropdownMenuItem(
                           value: 'hourly',
-                          child: Text('Por hora'),
+                          child: LocalizedText('Por hora'),
                         ),
                         DropdownMenuItem(
                           value: 'annual_salary',
-                          child: Text('Salario anual'),
+                          child: LocalizedText('Salario anual'),
                         ),
                       ],
                       onChanged: (value) {
@@ -2305,8 +2434,14 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                       ),
                       decoration: InputDecoration(
                         labelText: _compensationType == 'hourly'
-                            ? 'Tarifa bruta / hora'
-                            : 'Salario bruto / año',
+                            ? translateUiText(
+                                'Tarifa bruta / hora',
+                                Localizations.localeOf(context),
+                              )
+                            : translateUiText(
+                                'Salario bruto / año',
+                                Localizations.localeOf(context),
+                              ),
                       ),
                     ),
                   ),
@@ -2317,8 +2452,11 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Horas semanales',
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Horas semanales',
+                          Localizations.localeOf(context),
+                        ),
                       ),
                       onChanged: (_) => setState(() {}),
                     ),
@@ -2330,15 +2468,18 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
-                      decoration: const InputDecoration(
-                        labelText: 'Vacaciones (%)',
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Vacaciones (%)',
+                          Localizations.localeOf(context),
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 5),
-              Text(
+              LocalizedText(
                 'Horas en el horario: ${_scheduledHours().toStringAsFixed(2)} h/semana. '
                 'El monto es bruto; aún no se estiman impuestos ni neto.',
                 style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
@@ -2346,21 +2487,24 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 initialValue: _holidayOption,
-                decoration: const InputDecoration(
-                  labelText: 'Pago si trabaja en feriado',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Pago si trabaja en feriado',
+                    Localizations.localeOf(context),
+                  ),
                 ),
                 items: const [
                   DropdownMenuItem(
                     value: 'legal_default',
-                    child: Text('Usar opción legal predeterminada'),
+                    child: LocalizedText('Usar opción legal predeterminada'),
                   ),
                   DropdownMenuItem(
                     value: 'cash_premium',
-                    child: Text('Prima en efectivo'),
+                    child: LocalizedText('Prima en efectivo'),
                   ),
                   DropdownMenuItem(
                     value: 'substitute_day',
-                    child: Text('Día sustituto pagado'),
+                    child: LocalizedText('Día sustituto pagado'),
                   ),
                 ],
                 onChanged: (value) {
@@ -2371,7 +2515,7 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _holidayOptionAgreed,
-                  title: const Text(
+                  title: const LocalizedText(
                     'Existe el acuerdo escrito/electrónico requerido cuando aplica',
                   ),
                   onChanged: (value) =>
@@ -2380,15 +2524,18 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
               if (_holidayOption != 'legal_default')
                 TextField(
                   controller: _agreementNote,
-                  decoration: const InputDecoration(
-                    labelText: 'Referencia/nota del acuerdo (opcional)',
+                  decoration: InputDecoration(
+                    labelText: translateUiText(
+                      'Referencia/nota del acuerdo (opcional)',
+                      Localizations.localeOf(context),
+                    ),
                   ),
                 ),
               const SizedBox(height: 20),
               Row(
                 children: [
                   const Expanded(
-                    child: Text(
+                    child: LocalizedText(
                       'Horario semanal recurrente',
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
@@ -2409,11 +2556,11 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                       setState(() {});
                     },
                     icon: const Icon(Icons.copy_all_outlined),
-                    label: const Text('Lun–Vie 9–5'),
+                    label: const LocalizedText('Lun–Vie 9–5'),
                   ),
                 ],
               ),
-              const Text(
+              const LocalizedText(
                 'El descanso no pagado se resta de las horas. Los turnos especiales se programan desde el menú del empleado.',
                 style: TextStyle(color: Color(0xFF687A73), fontSize: 12),
               ),
@@ -2441,7 +2588,7 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             value: enabled,
-                            title: Text(_weekdayNames[index]),
+                            title: LocalizedText(_weekdayNames[index]),
                             onChanged: (value) =>
                                 _toggleWeekday(weekday, value ?? false),
                           ),
@@ -2460,8 +2607,11 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                                   : (widget.locations.isEmpty
                                         ? null
                                         : widget.locations.first['id'] as int),
-                              decoration: const InputDecoration(
-                                labelText: 'Sucursal',
+                              decoration: InputDecoration(
+                                labelText: translateUiText(
+                                  'Sucursal',
+                                  Localizations.localeOf(context),
+                                ),
                                 isDense: true,
                               ),
                               items: widget.locations
@@ -2473,7 +2623,7 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                                   .map(
                                     (location) => DropdownMenuItem<int>(
                                       value: location['id'] as int,
-                                      child: Text(
+                                      child: LocalizedText(
                                         location['name'] as String,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -2492,9 +2642,19 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                             width: 84,
                             child: TextField(
                               controller: _startTimes[weekday],
-                              decoration: const InputDecoration(
-                                labelText: 'Inicio',
-                                hintText: '09:00',
+                              keyboardType: TextInputType.datetime,
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(5),
+                              ],
+                              decoration: InputDecoration(
+                                labelText: translateUiText(
+                                  'Inicio',
+                                  Localizations.localeOf(context),
+                                ),
+                                hintText: translateUiText(
+                                  '09:00',
+                                  Localizations.localeOf(context),
+                                ),
                                 isDense: true,
                               ),
                               onChanged: (_) => setState(() {
@@ -2507,9 +2667,19 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                             width: 84,
                             child: TextField(
                               controller: _endTimes[weekday],
-                              decoration: const InputDecoration(
-                                labelText: 'Fin',
-                                hintText: '17:00',
+                              keyboardType: TextInputType.datetime,
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(5),
+                              ],
+                              decoration: InputDecoration(
+                                labelText: translateUiText(
+                                  'Fin',
+                                  Localizations.localeOf(context),
+                                ),
+                                hintText: translateUiText(
+                                  '17:00',
+                                  Localizations.localeOf(context),
+                                ),
                                 isDense: true,
                               ),
                               onChanged: (_) => setState(() {
@@ -2523,8 +2693,11 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                             child: TextField(
                               controller: _breaks[weekday],
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Descanso min',
+                              decoration: InputDecoration(
+                                labelText: translateUiText(
+                                  'Descanso min',
+                                  Localizations.localeOf(context),
+                                ),
                                 isDense: true,
                               ),
                               onChanged: (_) => setState(() {
@@ -2550,9 +2723,12 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Guardar cambios')),
+        FilledButton(
+          onPressed: _save,
+          child: const LocalizedText('Guardar cambios'),
+        ),
       ],
     );
   }
@@ -2578,14 +2754,14 @@ class _PayHistoryImportDialogState extends State<_PayHistoryImportDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Importar nómina histórica'),
+      title: const LocalizedText('Importar nómina histórica'),
       content: SizedBox(
         width: 600,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            const LocalizedText(
               'Pega datos de períodos de nómina. Formato CSV: inicio,fin,salario_regular_sin_horas_extra,pago_vacaciones,días_pagados. '
               'Ejemplo: 2026-10-05,2026-10-18,1600,64,10. No incluyas comisiones ni horas extra en salario regular.',
             ),
@@ -2594,8 +2770,11 @@ class _PayHistoryImportDialogState extends State<_PayHistoryImportDialog> {
               controller: _csv,
               minLines: 5,
               maxLines: 10,
-              decoration: const InputDecoration(
-                labelText: 'CSV de historial',
+              decoration: InputDecoration(
+                labelText: translateUiText(
+                  'CSV de historial',
+                  Localizations.localeOf(context),
+                ),
                 alignLabelWithHint: true,
               ),
             ),
@@ -2605,11 +2784,11 @@ class _PayHistoryImportDialogState extends State<_PayHistoryImportDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _csv.text),
-          child: const Text('Importar'),
+          child: const LocalizedText('Importar'),
         ),
       ],
     );
@@ -2628,11 +2807,11 @@ class _SpecialShiftListDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Turnos especiales · $employeeName'),
+      title: LocalizedText('Turnos especiales · $employeeName'),
       content: SizedBox(
         width: 520,
         child: shifts.isEmpty
-            ? const Text('No hay turnos especiales programados.')
+            ? const LocalizedText('No hay turnos especiales programados.')
             : ListView.separated(
                 shrinkWrap: true,
                 itemCount: shifts.length,
@@ -2641,16 +2820,19 @@ class _SpecialShiftListDialog extends StatelessWidget {
                   final shift = shifts[index];
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(
+                    title: LocalizedText(
                       '${shift['shift_date']} · ${shift['start_time']}–${shift['end_time']}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    subtitle: Text(
+                    subtitle: LocalizedText(
                       '${shift['location_name']}'
                       '${(shift['note'] as String?)?.isNotEmpty == true ? ' · ${shift['note']}' : ''}',
                     ),
                     trailing: IconButton(
-                      tooltip: 'Cancelar turno especial',
+                      tooltip: translateUiText(
+                        'Cancelar turno especial',
+                        Localizations.localeOf(context),
+                      ),
                       icon: const Icon(Icons.event_busy_outlined),
                       onPressed: () =>
                           Navigator.pop(context, shift['id'] as int),
@@ -2662,7 +2844,7 @@ class _SpecialShiftListDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cerrar'),
+          child: const LocalizedText('Cerrar'),
         ),
       ],
     );
@@ -2722,29 +2904,31 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Programar turno especial'),
+      title: const LocalizedText('Programar turno especial'),
       content: SizedBox(
         width: 500,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              _DatePickerField(
                 controller: _date,
-                decoration: const InputDecoration(
-                  labelText: 'Fecha (YYYY-MM-DD)',
-                  hintText: '2026-12-24',
-                ),
+                label: 'Fecha (YYYY-MM-DD)',
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<int>(
                 initialValue: _locationId,
-                decoration: const InputDecoration(labelText: 'Sucursal'),
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Sucursal',
+                    Localizations.localeOf(context),
+                  ),
+                ),
                 items: widget.employeeLocations
                     .map(
                       (location) => DropdownMenuItem<int>(
                         value: location['id'] as int,
-                        child: Text(location['name'] as String),
+                        child: LocalizedText(location['name'] as String),
                       ),
                     )
                     .toList(),
@@ -2758,9 +2942,19 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
                   Expanded(
                     child: TextField(
                       controller: _start,
-                      decoration: const InputDecoration(
-                        labelText: 'Inicio',
-                        hintText: '09:00',
+                      keyboardType: TextInputType.datetime,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Inicio',
+                          Localizations.localeOf(context),
+                        ),
+                        hintText: translateUiText(
+                          '09:00',
+                          Localizations.localeOf(context),
+                        ),
                       ),
                     ),
                   ),
@@ -2768,9 +2962,19 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
                   Expanded(
                     child: TextField(
                       controller: _end,
-                      decoration: const InputDecoration(
-                        labelText: 'Fin',
-                        hintText: '17:00',
+                      keyboardType: TextInputType.datetime,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Fin',
+                          Localizations.localeOf(context),
+                        ),
+                        hintText: translateUiText(
+                          '17:00',
+                          Localizations.localeOf(context),
+                        ),
                       ),
                     ),
                   ),
@@ -2780,7 +2984,12 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
                     child: TextField(
                       controller: _break,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Descanso'),
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Descanso',
+                          Localizations.localeOf(context),
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -2789,12 +2998,17 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
               TextField(
                 controller: _note,
                 maxLength: 255,
-                decoration: const InputDecoration(labelText: 'Nota opcional'),
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Nota opcional',
+                    Localizations.localeOf(context),
+                  ),
+                ),
               ),
               if (_error != null)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
+                  child: LocalizedText(
                     _error!,
                     style: const TextStyle(color: Color(0xFF9A3E32)),
                   ),
@@ -2806,9 +3020,9 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Programar')),
+        FilledButton(onPressed: _save, child: const LocalizedText('Programar')),
       ],
     );
   }
@@ -2850,7 +3064,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Añadir empleado'),
+      title: const LocalizedText('Añadir empleado'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -2862,13 +3076,16 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
                 controller: _nameController,
                 autofocus: true,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre completo',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Nombre completo',
+                    Localizations.localeOf(context),
+                  ),
                   border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 18),
-              const Text(
+              const LocalizedText(
                 'Sucursales asignadas',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
@@ -2877,8 +3094,8 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
                 return CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _selected.contains(id),
-                  title: Text(location['name'] as String),
-                  subtitle: Text(location['address'] as String),
+                  title: LocalizedText(location['name'] as String),
+                  subtitle: LocalizedText(location['address'] as String),
                   onChanged: (selected) {
                     setState(() {
                       if (selected == true) {
@@ -2893,7 +3110,10 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               }),
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                Text(_error!, style: const TextStyle(color: Color(0xFF9A3E32))),
+                LocalizedText(
+                  _error!,
+                  style: const TextStyle(color: Color(0xFF9A3E32)),
+                ),
               ],
             ],
           ),
@@ -2902,9 +3122,12 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Crear empleado')),
+        FilledButton(
+          onPressed: _save,
+          child: const LocalizedText('Crear empleado'),
+        ),
       ],
     );
   }
@@ -2941,7 +3164,7 @@ class _EmployeeLocationsEditorState extends State<_EmployeeLocationsEditor> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Sucursales asignadas'),
+      title: const LocalizedText('Sucursales asignadas'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -2949,7 +3172,7 @@ class _EmployeeLocationsEditorState extends State<_EmployeeLocationsEditor> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              LocalizedText(
                 widget.name,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
@@ -2959,7 +3182,7 @@ class _EmployeeLocationsEditorState extends State<_EmployeeLocationsEditor> {
                 return CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _selected.contains(id),
-                  title: Text(location['name'] as String),
+                  title: LocalizedText(location['name'] as String),
                   onChanged: (selected) {
                     setState(() {
                       if (selected == true) {
@@ -2975,7 +3198,7 @@ class _EmployeeLocationsEditorState extends State<_EmployeeLocationsEditor> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(
+                  child: LocalizedText(
                     _error!,
                     style: const TextStyle(color: Color(0xFF9A3E32)),
                   ),
@@ -2987,9 +3210,9 @@ class _EmployeeLocationsEditorState extends State<_EmployeeLocationsEditor> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Guardar')),
+        FilledButton(onPressed: _save, child: const LocalizedText('Guardar')),
       ],
     );
   }
@@ -3137,7 +3360,7 @@ class _LocationEditorState extends State<_LocationEditor> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(
+      title: LocalizedText(
         widget.location == null ? 'Nueva sucursal' : 'Editar sucursal',
       ),
       content: SizedBox(
@@ -3148,16 +3371,22 @@ class _LocationEditorState extends State<_LocationEditor> {
             children: [
               TextField(
                 controller: _name,
-                decoration: const InputDecoration(
-                  labelText: 'Nombre',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Nombre',
+                    Localizations.localeOf(context),
+                  ),
                   border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _address,
-                decoration: const InputDecoration(
-                  labelText: 'Dirección',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Dirección',
+                    Localizations.localeOf(context),
+                  ),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -3173,7 +3402,7 @@ class _LocationEditorState extends State<_LocationEditor> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.location_searching),
-                  label: Text(
+                  label: LocalizedText(
                     _isGeocoding
                         ? 'Buscando dirección...'
                         : 'Obtener coordenadas',
@@ -3184,7 +3413,7 @@ class _LocationEditorState extends State<_LocationEditor> {
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
+                  child: LocalizedText(
                     'Coordenadas: ${_latitude!.toStringAsFixed(6)}, '
                     '${_longitude!.toStringAsFixed(6)}',
                     style: const TextStyle(color: Color(0xFF687A73)),
@@ -3194,7 +3423,7 @@ class _LocationEditorState extends State<_LocationEditor> {
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
+                child: LocalizedText(
                   'Geocerca: radio de ${_radiusMeters.toStringAsFixed(0)} m · '
                   'precisión máxima de ${_maxAccuracyMeters.toStringAsFixed(0)} m',
                   style: const TextStyle(color: Color(0xFF687A73)),
@@ -3202,7 +3431,7 @@ class _LocationEditorState extends State<_LocationEditor> {
               ),
               const Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
+                child: LocalizedText(
                   'Búsqueda de direcciones con OpenStreetMap.',
                   style: TextStyle(color: Color(0xFF687A73), fontSize: 12),
                 ),
@@ -3210,45 +3439,78 @@ class _LocationEditorState extends State<_LocationEditor> {
               const SizedBox(height: 12),
               TextField(
                 controller: _timezone,
-                decoration: const InputDecoration(
-                  labelText: 'Zona horaria',
-                  hintText: 'America/Toronto',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Zona horaria',
+                    Localizations.localeOf(context),
+                  ),
+                  hintText: translateUiText(
+                    'America/Toronto',
+                    Localizations.localeOf(context),
+                  ),
                   border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: _jurisdiction,
-                decoration: const InputDecoration(
-                  labelText: 'Jurisdicción de empleo',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Jurisdicción de empleo',
+                    Localizations.localeOf(context),
+                  ),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'ON', child: Text('Ontario')),
-                  DropdownMenuItem(value: 'QC', child: Text('Quebec')),
+                  DropdownMenuItem(
+                    value: 'ON',
+                    child: LocalizedText('Ontario'),
+                  ),
+                  DropdownMenuItem(value: 'QC', child: LocalizedText('Quebec')),
                   DropdownMenuItem(
                     value: 'BC',
-                    child: Text('British Columbia'),
+                    child: LocalizedText('British Columbia'),
                   ),
-                  DropdownMenuItem(value: 'AB', child: Text('Alberta')),
-                  DropdownMenuItem(value: 'MB', child: Text('Manitoba')),
-                  DropdownMenuItem(value: 'SK', child: Text('Saskatchewan')),
-                  DropdownMenuItem(value: 'NS', child: Text('Nova Scotia')),
-                  DropdownMenuItem(value: 'NB', child: Text('New Brunswick')),
+                  DropdownMenuItem(
+                    value: 'AB',
+                    child: LocalizedText('Alberta'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'MB',
+                    child: LocalizedText('Manitoba'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'SK',
+                    child: LocalizedText('Saskatchewan'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'NS',
+                    child: LocalizedText('Nova Scotia'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'NB',
+                    child: LocalizedText('New Brunswick'),
+                  ),
                   DropdownMenuItem(
                     value: 'PE',
-                    child: Text('Prince Edward Island'),
+                    child: LocalizedText('Prince Edward Island'),
                   ),
                   DropdownMenuItem(
                     value: 'NL',
-                    child: Text('Newfoundland and Labrador'),
+                    child: LocalizedText('Newfoundland and Labrador'),
                   ),
                   DropdownMenuItem(
                     value: 'NT',
-                    child: Text('Northwest Territories'),
+                    child: LocalizedText('Northwest Territories'),
                   ),
-                  DropdownMenuItem(value: 'NU', child: Text('Nunavut')),
-                  DropdownMenuItem(value: 'YT', child: Text('Yukon')),
-                  DropdownMenuItem(value: 'FE', child: Text('Federal')),
+                  DropdownMenuItem(
+                    value: 'NU',
+                    child: LocalizedText('Nunavut'),
+                  ),
+                  DropdownMenuItem(value: 'YT', child: LocalizedText('Yukon')),
+                  DropdownMenuItem(
+                    value: 'FE',
+                    child: LocalizedText('Federal'),
+                  ),
                 ],
                 onChanged: (value) {
                   if (value != null) setState(() => _jurisdiction = value);
@@ -3258,17 +3520,20 @@ class _LocationEditorState extends State<_LocationEditor> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _quebecEasterHoliday,
-                  decoration: const InputDecoration(
-                    labelText: 'Feriado de Pascua aplicable',
+                  decoration: InputDecoration(
+                    labelText: translateUiText(
+                      'Feriado de Pascua aplicable',
+                      Localizations.localeOf(context),
+                    ),
                   ),
                   items: const [
                     DropdownMenuItem(
                       value: 'good_friday',
-                      child: Text('Good Friday'),
+                      child: LocalizedText('Good Friday'),
                     ),
                     DropdownMenuItem(
                       value: 'easter_monday',
-                      child: Text('Easter Monday'),
+                      child: LocalizedText('Easter Monday'),
                     ),
                   ],
                   onChanged: (value) {
@@ -3282,13 +3547,13 @@ class _LocationEditorState extends State<_LocationEditor> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _isActive,
-                  title: const Text('Sucursal activa'),
+                  title: const LocalizedText('Sucursal activa'),
                   onChanged: (value) => setState(() => _isActive = value),
                 ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: Text(
+                  child: LocalizedText(
                     _error!,
                     style: const TextStyle(color: Color(0xFF9A3E32)),
                   ),
@@ -3300,9 +3565,9 @@ class _LocationEditorState extends State<_LocationEditor> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Guardar')),
+        FilledButton(onPressed: _save, child: const LocalizedText('Guardar')),
       ],
     );
   }
@@ -3330,52 +3595,79 @@ class _ShiftAdjustmentEditor extends StatefulWidget {
 }
 
 class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
-  late final TextEditingController _clockIn;
-  late final TextEditingController _clockOut;
+  late final TextEditingController _clockInDate;
+  late final TextEditingController _clockInTime;
+  late final TextEditingController _clockOutDate;
+  late final TextEditingController _clockOutTime;
   final _reason = TextEditingController();
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    _clockIn = TextEditingController(
-      text: widget.shift['clocked_in_at_edit'] as String? ?? '',
+    final (clockInDate, clockInTime) = _dateAndTime(
+      widget.shift['clocked_in_at_edit'] as String?,
     );
-    _clockOut = TextEditingController(
-      text: widget.shift['clocked_out_at_edit'] as String? ?? '',
+    final (clockOutDate, clockOutTime) = _dateAndTime(
+      widget.shift['clocked_out_at_edit'] as String?,
     );
+    _clockInDate = TextEditingController(text: clockInDate);
+    _clockInTime = TextEditingController(text: clockInTime);
+    _clockOutDate = TextEditingController(text: clockOutDate);
+    _clockOutTime = TextEditingController(text: clockOutTime);
+  }
+
+  (String, String) _dateAndTime(String? value) {
+    final match = RegExp(
+      r'^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})',
+    ).firstMatch(value ?? '');
+    if (match == null) return ('', '');
+    return (match.group(1)!, match.group(2)!);
   }
 
   @override
   void dispose() {
-    _clockIn.dispose();
-    _clockOut.dispose();
+    _clockInDate.dispose();
+    _clockInTime.dispose();
+    _clockOutDate.dispose();
+    _clockOutTime.dispose();
     _reason.dispose();
     super.dispose();
   }
 
-  void _save() {
-    final clockIn = _clockIn.text.trim();
-    final clockOut = _clockOut.text.trim();
-    if (!RegExp(
-      r'(Z|[+-]\d{2}:\d{2})$',
-      caseSensitive: false,
-    ).hasMatch(clockIn)) {
-      setState(
-        () => _error =
-            'La entrada debe incluir zona horaria, por ejemplo -05:00.',
-      );
-      return;
+  String? _localTimestamp({
+    required String date,
+    required String time,
+    bool optional = false,
+  }) {
+    if (optional && date.isEmpty && time.isEmpty) return null;
+    final parsedDate = DateTime.tryParse(date);
+    if (parsedDate == null ||
+        '${parsedDate.year.toString().padLeft(4, '0')}-'
+                '${parsedDate.month.toString().padLeft(2, '0')}-'
+                '${parsedDate.day.toString().padLeft(2, '0')}' !=
+            date ||
+        !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(time)) {
+      return null;
     }
-    if (clockOut.isNotEmpty &&
-        !RegExp(
-          r'(Z|[+-]\d{2}:\d{2})$',
-          caseSensitive: false,
-        ).hasMatch(clockOut)) {
-      setState(
-        () =>
-            _error = 'La salida debe incluir zona horaria, por ejemplo -05:00.',
-      );
+    return '${date}T$time:00';
+  }
+
+  void _save() {
+    final clockIn = _localTimestamp(
+      date: _clockInDate.text.trim(),
+      time: _clockInTime.text.trim(),
+    );
+    final clockOut = _localTimestamp(
+      date: _clockOutDate.text.trim(),
+      time: _clockOutTime.text.trim(),
+      optional: true,
+    );
+    if (clockIn == null ||
+        (clockOut == null &&
+            (_clockOutDate.text.trim().isNotEmpty ||
+                _clockOutTime.text.trim().isNotEmpty))) {
+      setState(() => _error = 'Revisa las fechas y horas del turno.');
       return;
     }
     if (_reason.text.trim().length < 5) {
@@ -3386,7 +3678,7 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
       context,
       _ShiftAdjustment(
         clockedInAt: clockIn,
-        clockedOutAt: clockOut.isEmpty ? null : clockOut,
+        clockedOutAt: clockOut,
         reason: _reason.text.trim(),
       ),
     );
@@ -3395,7 +3687,7 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Corregir turno'),
+      title: const LocalizedText('Corregir turno'),
       content: SizedBox(
         width: 500,
         child: SingleChildScrollView(
@@ -3403,26 +3695,75 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              LocalizedText(
                 '${widget.shift['employee_name']} · ${widget.shift['location_name']}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 14),
-              TextField(
-                controller: _clockIn,
-                decoration: const InputDecoration(
-                  labelText: 'Entrada (ISO 8601 con offset)',
-                  hintText: '2026-11-15T09:00:00-05:00',
-                  border: OutlineInputBorder(),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: _DatePickerField(
+                      controller: _clockInDate,
+                      label: 'Fecha de entrada',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 130,
+                    child: TextField(
+                      controller: _clockInTime,
+                      keyboardType: TextInputType.datetime,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Hora (HH:mm)',
+                          Localizations.localeOf(context),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: _clockOut,
-                decoration: const InputDecoration(
-                  labelText: 'Salida; vacío para dejar turno abierto',
-                  hintText: '2026-11-15T17:00:00-05:00',
-                  border: OutlineInputBorder(),
+              Row(
+                children: [
+                  Expanded(
+                    child: _DatePickerField(
+                      controller: _clockOutDate,
+                      label: 'Fecha de salida (opcional)',
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 130,
+                    child: TextField(
+                      controller: _clockOutTime,
+                      keyboardType: TextInputType.datetime,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(5),
+                      ],
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Hora (HH:mm)',
+                          Localizations.localeOf(context),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${translateUiText('Zona horaria de la sucursal', Localizations.localeOf(context))}: '
+                '${widget.shift['timezone'] ?? 'UTC'}',
+                style: const TextStyle(
+                  color: Color(0xFF687A73),
+                  fontSize: 12,
                 ),
               ),
               const SizedBox(height: 12),
@@ -3430,13 +3771,19 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
                 controller: _reason,
                 maxLength: 500,
                 maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Motivo obligatorio',
+                decoration: InputDecoration(
+                  labelText: translateUiText(
+                    'Motivo obligatorio',
+                    Localizations.localeOf(context),
+                  ),
                   border: OutlineInputBorder(),
                 ),
               ),
               if (_error != null)
-                Text(_error!, style: const TextStyle(color: Color(0xFF9A3E32))),
+                LocalizedText(
+                  _error!,
+                  style: const TextStyle(color: Color(0xFF9A3E32)),
+                ),
             ],
           ),
         ),
@@ -3444,10 +3791,63 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
+          child: const LocalizedText('Cancelar'),
         ),
-        FilledButton(onPressed: _save, child: const Text('Guardar corrección')),
+        FilledButton(
+          onPressed: _save,
+          child: const LocalizedText('Guardar corrección'),
+        ),
       ],
+    );
+  }
+}
+
+class _DatePickerField extends StatelessWidget {
+  const _DatePickerField({required this.controller, required this.label});
+
+  final TextEditingController controller;
+  final String label;
+
+  Future<void> _selectDate(BuildContext context) async {
+    final firstDate = DateTime(1900);
+    final lastDate = DateTime(2100);
+    final today = DateTime.now();
+    final current = DateTime.tryParse(controller.text.trim()) ?? today;
+    final selectedDate = DateTime(current.year, current.month, current.day);
+    final initialDate = selectedDate.isBefore(firstDate)
+        ? firstDate
+        : selectedDate.isAfter(lastDate)
+        ? lastDate
+        : selectedDate;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: lastDate,
+    );
+    if (date == null) return;
+    controller.text =
+        '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    return TextField(
+      controller: controller,
+      readOnly: true,
+      onTap: () => _selectDate(context),
+      decoration: InputDecoration(
+        labelText: translateUiText(label, locale),
+        border: const OutlineInputBorder(),
+        suffixIcon: IconButton(
+          tooltip: translateUiText('Seleccionar fecha', locale),
+          onPressed: () => _selectDate(context),
+          icon: const Icon(Icons.calendar_today_outlined),
+        ),
+      ),
     );
   }
 }

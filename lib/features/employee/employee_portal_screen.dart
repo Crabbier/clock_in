@@ -1,13 +1,18 @@
+import '../../l10n/ui_text.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/employee_api.dart';
-
-enum _PortalLanguage { spanish, english }
+import '../../l10n/language_picker.dart';
 
 class EmployeePortalScreen extends StatefulWidget {
-  const EmployeePortalScreen({required this.api, super.key});
+  const EmployeePortalScreen({
+    required this.api,
+    required this.onLocaleChanged,
+    super.key,
+  });
 
   final EmployeeApi api;
+  final ValueChanged<Locale> onLocaleChanged;
 
   @override
   State<EmployeePortalScreen> createState() => _EmployeePortalScreenState();
@@ -20,7 +25,6 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
   List<Map<String, dynamic>> _shifts = [];
   List<Map<String, dynamic>> _leaveRequests = [];
   List<Map<String, dynamic>> _calendarEvents = [];
-  _PortalLanguage _language = _PortalLanguage.spanish;
   int _selectedPage = 0;
   DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selectedCalendarDate = DateTime.now();
@@ -28,39 +32,99 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
   bool _isLoading = false;
   String? _error;
 
-  bool get _isEnglish => _language == _PortalLanguage.english;
+  String get _languageCode => Localizations.localeOf(context).languageCode;
+  bool get _isEnglish => _languageCode == 'en';
+  bool get _isFrench => _languageCode == 'fr';
   bool get _mustChangePassword => _user?['must_change_password'] == true;
 
-  String _t(String spanish, String english) => _isEnglish ? english : spanish;
+  String _t(String spanish, String english, [String? french]) {
+    if (_isFrench) {
+      return french ?? translateUiText(english, const Locale('fr'));
+    }
+    return _isEnglish ? english : spanish;
+  }
 
   String _apiError(EmployeeApiException error) {
-    if (_isEnglish || error.code == null) return error.message;
+    if (error.code == null) {
+      return translateUiText(error.message, Localizations.localeOf(context));
+    }
     return switch (error.code) {
-      'invalid_credentials' => 'El correo o la contraseña no son correctos.',
-      'authentication_required' => 'Inicia sesión para continuar.',
-      'session_expired' => 'Tu sesión venció. Inicia sesión de nuevo.',
-      'invalid_password' =>
+      'invalid_credentials' => _t(
+        'El correo o la contraseña no son correctos.',
+        'The email or password is incorrect.',
+        'Le courriel ou le mot de passe est incorrect.',
+      ),
+      'authentication_required' => _t(
+        'Inicia sesión para continuar.',
+        'Sign in to continue.',
+        'Connectez-vous pour continuer.',
+      ),
+      'session_expired' => _t(
+        'Tu sesión venció. Inicia sesión de nuevo.',
+        'Your session expired. Sign in again.',
+        'Votre session a expiré. Reconnectez-vous.',
+      ),
+      'invalid_password' => _t(
         'La contraseña actual no es correcta o la nueva no cumple los requisitos.',
-      'password_unchanged' => 'Elige una contraseña diferente a la actual.',
-      'leave_request_overlap' =>
+        'Your current password is incorrect or the new password does not meet the requirements.',
+        'Le mot de passe actuel est incorrect ou le nouveau ne respecte pas les exigences.',
+      ),
+      'password_unchanged' => _t(
+        'Elige una contraseña diferente a la actual.',
+        'Choose a password different from your current one.',
+        'Choisissez un mot de passe différent de l’actuel.',
+      ),
+      'leave_request_overlap' => _t(
         'La solicitud se superpone con otra ausencia pendiente o aprobada.',
-      'leave_request_not_pending' =>
+        'This request overlaps another pending or approved absence.',
+        'Cette demande chevauche une autre absence en attente ou approuvée.',
+      ),
+      'leave_request_not_pending' => _t(
         'Solo se pueden retirar solicitudes pendientes.',
-      'invalid_leave_date' => 'Revisa las fechas seleccionadas.',
-      'invalid_leave_range' =>
+        'Only pending requests can be withdrawn.',
+        'Seules les demandes en attente peuvent être retirées.',
+      ),
+      'invalid_leave_date' => _t(
+        'Revisa las fechas seleccionadas.',
+        'Review the selected dates.',
+        'Vérifiez les dates sélectionnées.',
+      ),
+      'invalid_leave_range' => _t(
         'La fecha final no puede ser anterior a la fecha inicial.',
-      'past_leave_date' =>
+        'The end date cannot be before the start date.',
+        'La date de fin ne peut pas précéder la date de début.',
+      ),
+      'past_leave_date' => _t(
         'Las vacaciones y otras ausencias deben comenzar hoy o en el futuro.',
-      'invalid_leave_time' => 'Revisa las horas de inicio y fin.',
-      'invalid_partial_day' =>
+        'Vacation and other time off must start today or later.',
+        'Les vacances et autres congés doivent commencer aujourd’hui ou plus tard.',
+      ),
+      'invalid_leave_time' => _t(
+        'Revisa las horas de inicio y fin.',
+        'Review the start and end times.',
+        'Vérifiez les heures de début et de fin.',
+      ),
+      'invalid_partial_day' => _t(
         'Una solicitud parcial debe corresponder a una sola fecha.',
-      'location_not_assigned' =>
+        'A partial-day request must be for a single date.',
+        'Une demande partielle doit porter sur une seule date.',
+      ),
+      'location_not_assigned' => _t(
         'Selecciona una de tus sucursales activas asignadas.',
-      'too_many_attempts' =>
+        'Choose one of your assigned active locations.',
+        'Choisissez l’un de vos établissements actifs attribués.',
+      ),
+      'too_many_attempts' => _t(
         'Hubo demasiados intentos. Espera un momento y vuelve a probar.',
-      'internal_error' =>
+        'Too many attempts. Wait a moment and try again.',
+        'Trop de tentatives. Attendez un moment puis réessayez.',
+      ),
+      'internal_error' => _t(
         'No se pudo completar la solicitud. Inténtalo más tarde.',
-      _ => error.message,
+        'The request could not be completed. Try again later.',
+        'La demande n’a pas pu être traitée. Réessayez plus tard.',
+      ),
+      _ => translateUiText(error.message, Localizations.localeOf(context)),
     };
   }
 
@@ -146,7 +210,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
     final result = await showDialog<_PasswordChange>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => _PasswordChangeDialog(isEnglish: _isEnglish),
+      builder: (context) => _PasswordChangeDialog(languageCode: _languageCode),
     );
     if (result == null) return;
     setState(() {
@@ -188,8 +252,10 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
 
     final request = await showDialog<_LeaveDraft>(
       context: context,
-      builder: (context) =>
-          _LeaveRequestDialog(locations: locations, isEnglish: _isEnglish),
+      builder: (context) => _LeaveRequestDialog(
+        locations: locations,
+        languageCode: _languageCode,
+      ),
     );
     if (request == null) return;
     setState(() {
@@ -221,8 +287,8 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(_t('Retirar solicitud', 'Withdraw request')),
-        content: Text(
+        title: LocalizedText(_t('Retirar solicitud', 'Withdraw request')),
+        content: LocalizedText(
           _t(
             '¿Quieres retirar esta solicitud pendiente?',
             'Do you want to withdraw this pending request?',
@@ -231,11 +297,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(_t('Volver', 'Keep request')),
+            child: LocalizedText(_t('Volver', 'Keep request')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(_t('Retirar', 'Withdraw')),
+            child: LocalizedText(_t('Retirar', 'Withdraw')),
           ),
         ],
       ),
@@ -254,7 +320,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(SnackBar(content: LocalizedText(message)));
   }
 
   @override
@@ -270,7 +336,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
+          child: LocalizedText(
             _t(
               'La dirección del API no está configurada.',
               'The API address is not configured.',
@@ -335,7 +401,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
           const Spacer(),
           const _SoftIcon(icon: Icons.waving_hand_rounded),
           const SizedBox(height: 24),
-          Text(
+          LocalizedText(
             _t('Tu trabajo, en un solo lugar.', 'Your work, in one place.'),
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
               color: Colors.white,
@@ -344,7 +410,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Text(
+          LocalizedText(
             _t(
               'Consulta tus turnos, revisa tus horas y envía solicitudes de ausencia de forma segura.',
               'Review your shifts and hours, and send time-off requests securely.',
@@ -364,7 +430,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 size: 18,
               ),
               const SizedBox(width: 8),
-              Text(
+              LocalizedText(
                 _t('Acceso personal y protegido', 'Private and secure access'),
                 style: const TextStyle(color: Color(0xFFD4E5DF)),
               ),
@@ -391,11 +457,15 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             Row(
               children: [
                 const Expanded(child: _Brand(compact: true)),
-                _LanguageSwitch(isEnglish: _isEnglish, onChanged: _setLanguage),
+                LanguagePicker(
+                  locale: Localizations.localeOf(context),
+                  onChanged: widget.onLocaleChanged,
+                  compact: true,
+                ),
               ],
             ),
             const SizedBox(height: 30),
-            Text(
+            LocalizedText(
               _t('Bienvenido de nuevo', 'Welcome back'),
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 color: const Color(0xFF193A33),
@@ -403,7 +473,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            Text(
+            LocalizedText(
               _t(
                 'Inicia sesión con la cuenta que te proporcionó tu empresa.',
                 'Sign in with the account provided by your company.',
@@ -447,10 +517,10 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                       dimension: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(_t('Iniciar sesión', 'Sign in')),
+                  : LocalizedText(_t('Iniciar sesión', 'Sign in')),
             ),
             const SizedBox(height: 16),
-            Text(
+            LocalizedText(
               _t(
                 '¿No puedes entrar? Contacta a tu administrador para restablecer el acceso.',
                 'Having trouble signing in? Contact your administrator to reset access.',
@@ -466,12 +536,6 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
         ),
       ),
     );
-  }
-
-  void _setLanguage(bool isEnglish) {
-    setState(() {
-      _language = isEnglish ? _PortalLanguage.english : _PortalLanguage.spanish;
-    });
   }
 
   Widget _buildPasswordSetup() {
@@ -503,16 +567,17 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                       Row(
                         children: [
                           const Expanded(child: _Brand(compact: true)),
-                          _LanguageSwitch(
-                            isEnglish: _isEnglish,
-                            onChanged: _setLanguage,
+                          LanguagePicker(
+                            locale: Localizations.localeOf(context),
+                            onChanged: widget.onLocaleChanged,
+                            compact: true,
                           ),
                         ],
                       ),
                       const SizedBox(height: 28),
                       const _SoftIcon(icon: Icons.shield_outlined),
                       const SizedBox(height: 18),
-                      Text(
+                      LocalizedText(
                         _t(
                           'Crea tu contraseña personal',
                           'Create your personal password',
@@ -521,7 +586,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 10),
-                      Text(
+                      LocalizedText(
                         _t(
                           'Por seguridad, cambia la contraseña temporal antes de continuar.',
                           'For your security, change the temporary password before continuing.',
@@ -548,11 +613,13 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                                   strokeWidth: 2,
                                 ),
                               )
-                            : Text(_t('Cambiar contraseña', 'Change password')),
+                            : LocalizedText(
+                                _t('Cambiar contraseña', 'Change password'),
+                              ),
                       ),
                       TextButton(
                         onPressed: _signOut,
-                        child: Text(_t('Cerrar sesión', 'Sign out')),
+                        child: LocalizedText(_t('Cerrar sesión', 'Sign out')),
                       ),
                     ],
                   ),
@@ -586,22 +653,22 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                   NavigationRailDestination(
                     icon: const Icon(Icons.space_dashboard_outlined),
                     selectedIcon: const Icon(Icons.space_dashboard),
-                    label: Text(_t('Resumen', 'Overview')),
+                    label: LocalizedText(_t('Resumen', 'Overview')),
                   ),
                   NavigationRailDestination(
                     icon: const Icon(Icons.calendar_month_outlined),
                     selectedIcon: const Icon(Icons.calendar_month),
-                    label: Text(_t('Calendario', 'Calendar')),
+                    label: LocalizedText(_t('Calendario', 'Calendar')),
                   ),
                   NavigationRailDestination(
                     icon: const Icon(Icons.schedule_outlined),
                     selectedIcon: const Icon(Icons.schedule),
-                    label: Text(_t('Mis turnos', 'My shifts')),
+                    label: LocalizedText(_t('Mis turnos', 'My shifts')),
                   ),
                   NavigationRailDestination(
                     icon: const Icon(Icons.event_available_outlined),
                     selectedIcon: const Icon(Icons.event_available),
-                    label: Text(_t('Ausencias', 'Time off')),
+                    label: LocalizedText(_t('Ausencias', 'Time off')),
                   ),
                 ],
               ),
@@ -677,14 +744,14 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                LocalizedText(
                   _t('Hola, $firstName', 'Hello, $firstName'),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     color: const Color(0xFF193A33),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                Text(
+                LocalizedText(
                   _t(
                     'Tu espacio personal de trabajo',
                     'Your personal work space',
@@ -700,7 +767,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               onPressed: _isLoading ? null : _refresh,
               icon: const Icon(Icons.refresh),
             ),
-          _LanguageSwitch(isEnglish: _isEnglish, onChanged: _setLanguage),
+          LanguagePicker(
+            locale: Localizations.localeOf(context),
+            onChanged: widget.onLocaleChanged,
+            compact: true,
+          ),
           SizedBox(width: compact ? 2 : 8),
           IconButton(
             tooltip: _t('Cerrar sesión', 'Sign out'),
@@ -791,7 +862,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       children: [
         _WelcomeCard(
           name: (_user?['full_name'] as String? ?? '').split(' ').first,
-          isEnglish: _isEnglish,
+          languageCode: _languageCode,
           onRequestLeave: _newLeaveRequest,
         ),
         const SizedBox(height: 18),
@@ -822,7 +893,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 compensation: Map<String, dynamic>.from(
                   _user!['compensation'] as Map,
                 ),
-                isEnglish: _isEnglish,
+                languageCode: _languageCode,
               ),
           ],
         ),
@@ -881,7 +952,22 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
   }
 
   String _calendarMonthLabel(DateTime month) {
-    final names = _isEnglish
+    final names = _languageCode == 'fr'
+        ? const [
+            'janvier',
+            'février',
+            'mars',
+            'avril',
+            'mai',
+            'juin',
+            'juillet',
+            'août',
+            'septembre',
+            'octobre',
+            'novembre',
+            'décembre',
+          ]
+        : _isEnglish
         ? const [
             'January',
             'February',
@@ -924,7 +1010,9 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       0,
     ).day;
     final startOffset = firstOfMonth.weekday - 1;
-    final weekdayLabels = _isEnglish
+    final weekdayLabels = _languageCode == 'fr'
+        ? const ['L', 'M', 'M', 'J', 'V', 'S', 'D']
+        : _isEnglish
         ? const ['M', 'T', 'W', 'T', 'F', 'S', 'S']
         : const ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
     final minMonth =
@@ -975,7 +1063,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                       icon: const Icon(Icons.chevron_left),
                     ),
                     Expanded(
-                      child: Text(
+                      child: LocalizedText(
                         _calendarMonthLabel(_calendarMonth),
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -1006,7 +1094,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                     for (final label in weekdayLabels)
                       Expanded(
                         child: Center(
-                          child: Text(
+                          child: LocalizedText(
                             label,
                             style: const TextStyle(
                               color: Color(0xFF687A73),
@@ -1064,7 +1152,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
+                            LocalizedText(
                               '${date.day}',
                               style: TextStyle(
                                 color: selected
@@ -1152,7 +1240,9 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
   }
 
   String _dateLabel(DateTime date) {
-    final weekdays = _isEnglish
+    final weekdays = _languageCode == 'fr'
+        ? const ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
+        : _isEnglish
         ? const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
         : const ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
     return '${weekdays[date.weekday - 1]} ${_dateKey(date)}';
@@ -1173,11 +1263,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             icon: Icons.celebration_outlined,
             small: true,
           ),
-          title: Text(
+          title: LocalizedText(
             event['name'] as String? ?? '',
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
-          subtitle: Text(
+          subtitle: LocalizedText(
             '${event['location_name']} · ${event['jurisdiction']}'
             '${event['requires_review'] == true ? ' · ${_t('verificar feriado', 'verify holiday')}' : ''}',
           ),
@@ -1200,11 +1290,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             icon: Icons.event_available_outlined,
             small: true,
           ),
-          title: Text(
+          title: LocalizedText(
             '${_leaveTypeLabel(leaveType)} · ${_leaveStatusLabel(status)}',
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
-          subtitle: Text(
+          subtitle: LocalizedText(
             '${_t('Ausencia', 'Time off')} · ${event['start_time'] ?? _t('Día completo', 'Full day')}'
             '${event['end_time'] == null ? '' : ' — ${event['end_time']}'}',
           ),
@@ -1240,7 +1330,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 const _SoftIcon(icon: Icons.schedule, small: true),
                 const SizedBox(width: 11),
                 Expanded(
-                  child: Text(
+                  child: LocalizedText(
                     event['location_name'] as String? ?? '',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
@@ -1256,18 +1346,18 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            Text(
+            LocalizedText(
               '${event['location_name']} · ${event['timezone']}',
               style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
             ),
             const SizedBox(height: 5),
-            Text(
+            LocalizedText(
               '${event['start_time'] ?? '—'} — ${event['end_time'] ?? _t('En curso', 'In progress')}'
               '${event['hours'] is num ? ' · ${event['hours']} h' : ''}',
             ),
             if (event['overlaps_approved_absence'] == true) ...[
               const SizedBox(height: 8),
-              Text(
+              LocalizedText(
                 _t(
                   'Este turno coincide con una ausencia aprobada. Contacta a tu manager para confirmar.',
                   'This shift overlaps approved time off. Contact your manager to confirm.',
@@ -1281,7 +1371,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             ],
             if (event['holiday_name'] is String) ...[
               const SizedBox(height: 8),
-              Text(
+              LocalizedText(
                 '${_t('Feriado trabajado', 'Holiday shift')}: ${event['holiday_name']}',
                 style: const TextStyle(
                   color: Color(0xFF9A641E),
@@ -1289,12 +1379,12 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 ),
               ),
               if (estimateText != null)
-                Text(
+                LocalizedText(
                   estimateText,
                   style: const TextStyle(color: Color(0xFF35564C)),
                 ),
               if (estimateText == null && premiumOnly is num && premiumOnly > 0)
-                Text(
+                LocalizedText(
                   _t(
                     'Prima base estimada: \$${premiumOnly.toStringAsFixed(2)} CAD; total pendiente de historial de nómina.',
                     'Base premium estimate: \$${premiumOnly.toStringAsFixed(2)} CAD; total pending payroll history.',
@@ -1302,7 +1392,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                   style: const TextStyle(color: Color(0xFF35564C)),
                 ),
               if (estimate?['substitute_paid_day_owed_estimate'] is num)
-                Text(
+                LocalizedText(
                   _t(
                     'Día sustituto estimado pendiente.',
                     'Estimated substitute paid day is outstanding.',
@@ -1310,7 +1400,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 ),
               if (estimate?['review_required'] == true) ...[
                 const SizedBox(height: 4),
-                Text(
+                LocalizedText(
                   _t(
                     'Estimación preliminar · requiere revisión:',
                     'Preliminary estimate · review required:',
@@ -1322,7 +1412,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                   ),
                 ),
                 ...(estimate?['review_reasons'] as List? ?? const []).map(
-                  (reason) => Text(
+                  (reason) => LocalizedText(
                     '• ${_holidayReviewReason(reason)}',
                     style: const TextStyle(
                       color: Color(0xFF9A641E),
@@ -1386,7 +1476,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 const _SoftIcon(icon: Icons.storefront_outlined, small: true),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
+                  child: LocalizedText(
                     shift['location_name'] as String? ?? '',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
@@ -1439,11 +1529,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       ),
       child: ListTile(
         leading: const _SoftIcon(icon: Icons.place_outlined, small: true),
-        title: Text(
+        title: LocalizedText(
           location['name'] as String? ?? '',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: Text(location['address'] as String? ?? ''),
+        subtitle: LocalizedText(location['address'] as String? ?? ''),
         trailing: const Icon(Icons.chevron_right, color: Color(0xFF81928A)),
       ),
     );
@@ -1514,7 +1604,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: LocalizedText(
                     _leaveTypeLabel(request['leave_type'] as String? ?? ''),
                     style: const TextStyle(
                       fontSize: 16,
@@ -1530,7 +1620,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                     itemBuilder: (context) => [
                       PopupMenuItem(
                         value: 'withdraw',
-                        child: Text(
+                        child: LocalizedText(
                           _t('Retirar solicitud', 'Withdraw request'),
                         ),
                       ),
@@ -1539,23 +1629,23 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               ],
             ),
             const SizedBox(height: 7),
-            Text(
+            LocalizedText(
               '$dateText · $partialText',
               style: const TextStyle(color: Color(0xFF35564C)),
             ),
             const SizedBox(height: 4),
-            Text(
+            LocalizedText(
               request['location_name'] as String? ?? '',
               style: const TextStyle(color: Color(0xFF687A73), fontSize: 13),
             ),
             if ((request['reason'] as String?)?.isNotEmpty == true) ...[
               const SizedBox(height: 10),
-              Text(request['reason'] as String),
+              LocalizedText(request['reason'] as String),
             ],
             if (request['decision_note'] is String &&
                 (request['decision_note'] as String).isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(
+              LocalizedText(
                 '${_t('Nota del revisor', 'Reviewer note')}: ${request['decision_note']}',
                 style: const TextStyle(color: Color(0xFF687A73)),
               ),
@@ -1609,7 +1699,7 @@ class _Brand extends StatelessWidget {
         ),
         if (!compact) ...[
           const SizedBox(width: 12),
-          const Text(
+          const LocalizedText(
             'PUNCH',
             style: TextStyle(
               color: Colors.white,
@@ -1620,30 +1710,6 @@ class _Brand extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _LanguageSwitch extends StatelessWidget {
-  const _LanguageSwitch({required this.isEnglish, required this.onChanged});
-
-  final bool isEnglish;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SegmentedButton<bool>(
-      segments: const [
-        ButtonSegment(value: false, label: Text('ES')),
-        ButtonSegment(value: true, label: Text('EN')),
-      ],
-      selected: {isEnglish},
-      showSelectedIcon: false,
-      onSelectionChanged: (selection) => onChanged(selection.first),
-      style: SegmentedButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-        textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-      ),
     );
   }
 }
@@ -1671,15 +1737,19 @@ class _SoftIcon extends StatelessWidget {
 class _WelcomeCard extends StatelessWidget {
   const _WelcomeCard({
     required this.name,
-    required this.isEnglish,
+    required this.languageCode,
     required this.onRequestLeave,
   });
 
   final String name;
-  final bool isEnglish;
+  final String languageCode;
   final VoidCallback onRequestLeave;
 
-  String t(String spanish, String english) => isEnglish ? english : spanish;
+  String t(String spanish, String english) => switch (languageCode) {
+    'fr' => translateUiText(english, const Locale('fr')),
+    'en' => english,
+    _ => spanish,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -1700,7 +1770,7 @@ class _WelcomeCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                LocalizedText(
                   t('Hola, $name 👋', 'Hello, $name 👋'),
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     color: Colors.white,
@@ -1708,7 +1778,7 @@ class _WelcomeCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
+                LocalizedText(
                   t(
                     'Aquí tienes un resumen claro de tu actividad y tus solicitudes.',
                     'Here is a clear overview of your activity and requests.',
@@ -1721,7 +1791,7 @@ class _WelcomeCard extends StatelessWidget {
           FilledButton.icon(
             onPressed: onRequestLeave,
             icon: const Icon(Icons.add),
-            label: Text(t('Solicitar ausencia', 'Request time off')),
+            label: LocalizedText(t('Solicitar ausencia', 'Request time off')),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFB7E2D3),
               foregroundColor: const Color(0xFF123B34),
@@ -1768,21 +1838,21 @@ class _MetricCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    LocalizedText(
                       value,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         color: const Color(0xFF193A33),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
+                    LocalizedText(
                       title,
                       style: const TextStyle(
                         color: Color(0xFF35564C),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text(
+                    LocalizedText(
                       caption,
                       style: const TextStyle(
                         color: Color(0xFF81928A),
@@ -1803,11 +1873,11 @@ class _MetricCard extends StatelessWidget {
 class _CompensationCard extends StatelessWidget {
   const _CompensationCard({
     required this.compensation,
-    required this.isEnglish,
+    required this.languageCode,
   });
 
   final Map<String, dynamic> compensation;
-  final bool isEnglish;
+  final String languageCode;
 
   @override
   Widget build(BuildContext context) {
@@ -1830,30 +1900,41 @@ class _CompensationCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '\$$formatted CAD${annual ? ' / año' : ' / hora'}',
+                    LocalizedText(
+                      '\$$formatted CAD${annual ? (languageCode == 'fr'
+                                ? ' / an'
+                                : languageCode == 'es'
+                                ? ' / año'
+                                : ' / year') : (languageCode == 'fr'
+                                ? ' / heure'
+                                : languageCode == 'es'
+                                ? ' / hora'
+                                : ' / hour')}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
+                    LocalizedText(
                       annual
-                          ? (isEnglish
-                                ? 'Gross annual salary'
-                                : 'Salario bruto anual')
-                          : (isEnglish
-                                ? 'Gross hourly rate'
-                                : 'Tarifa bruta por hora'),
+                          ? translateUiText(
+                              'Gross annual salary',
+                              Locale(languageCode),
+                            )
+                          : translateUiText(
+                              'Gross hourly rate',
+                              Locale(languageCode),
+                            ),
                       style: const TextStyle(
                         color: Color(0xFFD4E5DF),
                         fontSize: 12,
                       ),
                     ),
-                    Text(
-                      isEnglish
-                          ? 'No tax deductions estimated'
-                          : 'Sin estimación de deducciones',
+                    LocalizedText(
+                      translateUiText(
+                        'No tax deductions estimated',
+                        Locale(languageCode),
+                      ),
                       style: const TextStyle(
                         color: Color(0xFFB7E2D3),
                         fontSize: 10,
@@ -1898,7 +1979,7 @@ class _CalendarLegend extends StatelessWidget {
       children: [
         _CalendarDot(color: color),
         const SizedBox(width: 6),
-        Text(label, style: const TextStyle(color: Color(0xFF687A73))),
+        LocalizedText(label, style: const TextStyle(color: Color(0xFF687A73))),
       ],
     );
   }
@@ -1930,7 +2011,7 @@ class _SectionHeading extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              LocalizedText(
                 title,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: const Color(0xFF193A33),
@@ -1938,7 +2019,7 @@ class _SectionHeading extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              Text(
+              LocalizedText(
                 subtitle,
                 style: const TextStyle(color: Color(0xFF687A73), height: 1.4),
               ),
@@ -1949,7 +2030,7 @@ class _SectionHeading extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: onAction,
             icon: const Icon(Icons.arrow_forward),
-            label: Text(actionLabel!),
+            label: LocalizedText(actionLabel!),
           ),
       ],
     );
@@ -1980,7 +2061,7 @@ class _DetailItem extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                LocalizedText(
                   label,
                   style: const TextStyle(
                     color: Color(0xFF687A73),
@@ -1988,7 +2069,7 @@ class _DetailItem extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
+                LocalizedText(
                   value,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
@@ -2021,7 +2102,7 @@ class _StatusBadge extends StatelessWidget {
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(
+      child: LocalizedText(
         label,
         style: TextStyle(
           color: color,
@@ -2050,7 +2131,10 @@ class _PortalNotice extends StatelessWidget {
         color: isError ? const Color(0xFFFFECE9) : const Color(0xFFEAF4EF),
         borderRadius: BorderRadius.circular(13),
       ),
-      child: Text(message, style: TextStyle(color: foreground, height: 1.4)),
+      child: LocalizedText(
+        message,
+        style: TextStyle(color: foreground, height: 1.4),
+      ),
     );
   }
 }
@@ -2079,9 +2163,12 @@ class _EmptyCard extends StatelessWidget {
         children: [
           Icon(icon, color: const Color(0xFF176B58), size: 34),
           const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          LocalizedText(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 6),
-          Text(
+          LocalizedText(
             message,
             textAlign: TextAlign.center,
             style: const TextStyle(color: Color(0xFF687A73), height: 1.4),
@@ -2100,9 +2187,9 @@ class _PasswordChange {
 }
 
 class _PasswordChangeDialog extends StatefulWidget {
-  const _PasswordChangeDialog({required this.isEnglish});
+  const _PasswordChangeDialog({required this.languageCode});
 
-  final bool isEnglish;
+  final String languageCode;
 
   @override
   State<_PasswordChangeDialog> createState() => _PasswordChangeDialogState();
@@ -2114,7 +2201,12 @@ class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
   final _confirm = TextEditingController();
   String? _error;
 
-  String t(String es, String en) => widget.isEnglish ? en : es;
+  String t(String es, String en, [String? fr]) {
+    if (widget.languageCode == 'fr') {
+      return fr ?? translateUiText(en, const Locale('fr'));
+    }
+    return widget.languageCode == 'en' ? en : es;
+  }
 
   @override
   void dispose() {
@@ -2158,7 +2250,7 @@ class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(t('Cambiar contraseña', 'Change password')),
+      title: LocalizedText(t('Cambiar contraseña', 'Change password')),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Column(
@@ -2202,7 +2294,7 @@ class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
               const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
+                child: LocalizedText(
                   _error!,
                   style: const TextStyle(color: Color(0xFF9A3E32)),
                 ),
@@ -2214,9 +2306,12 @@ class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(t('Cancelar', 'Cancel')),
+          child: LocalizedText(t('Cancelar', 'Cancel')),
         ),
-        FilledButton(onPressed: _submit, child: Text(t('Guardar', 'Save'))),
+        FilledButton(
+          onPressed: _submit,
+          child: LocalizedText(t('Guardar', 'Save')),
+        ),
       ],
     );
   }
@@ -2243,10 +2338,13 @@ class _LeaveDraft {
 }
 
 class _LeaveRequestDialog extends StatefulWidget {
-  const _LeaveRequestDialog({required this.locations, required this.isEnglish});
+  const _LeaveRequestDialog({
+    required this.locations,
+    required this.languageCode,
+  });
 
   final List<Map<String, dynamic>> locations;
-  final bool isEnglish;
+  final String languageCode;
 
   @override
   State<_LeaveRequestDialog> createState() => _LeaveRequestDialogState();
@@ -2263,8 +2361,13 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
   bool _partialDay = false;
   String? _error;
 
-  bool get _isEnglish => widget.isEnglish;
-  String t(String es, String en) => _isEnglish ? en : es;
+  bool get _isEnglish => widget.languageCode == 'en';
+  String t(String es, String en, [String? fr]) {
+    if (widget.languageCode == 'fr') {
+      return fr ?? translateUiText(en, const Locale('fr'));
+    }
+    return _isEnglish ? en : es;
+  }
 
   @override
   void dispose() {
@@ -2294,7 +2397,7 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
       initialDate: initial,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      locale: Locale(_isEnglish ? 'en' : 'es'),
+      locale: Locale(widget.languageCode),
     );
     if (date == null) return;
     setState(() {
@@ -2402,7 +2505,7 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(t('Nueva solicitud', 'New request')),
+      title: LocalizedText(t('Nueva solicitud', 'New request')),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 500),
         child: SingleChildScrollView(
@@ -2418,15 +2521,15 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
                 items: [
                   DropdownMenuItem(
                     value: 'vacation',
-                    child: Text(t('Vacaciones', 'Vacation')),
+                    child: LocalizedText(t('Vacaciones', 'Vacation')),
                   ),
                   DropdownMenuItem(
                     value: 'sick',
-                    child: Text(t('Enfermedad', 'Sick leave')),
+                    child: LocalizedText(t('Enfermedad', 'Sick leave')),
                   ),
                   DropdownMenuItem(
                     value: 'other',
-                    child: Text(t('Otra ausencia', 'Other time off')),
+                    child: LocalizedText(t('Otra ausencia', 'Other time off')),
                   ),
                 ],
                 onChanged: (value) {
@@ -2443,7 +2546,7 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
                     .map(
                       (location) => DropdownMenuItem<int>(
                         value: location['id'] as int,
-                        child: Text(location['name'] as String),
+                        child: LocalizedText(location['name'] as String),
                       ),
                     )
                     .toList(),
@@ -2455,21 +2558,25 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
               OutlinedButton.icon(
                 onPressed: () => _pickDate(start: true),
                 icon: const Icon(Icons.calendar_today_outlined),
-                label: Text('${t('Desde', 'From')}: ${_dateLabel(_startDate)}'),
+                label: LocalizedText(
+                  '${t('Desde', 'From')}: ${_dateLabel(_startDate)}',
+                ),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () => _pickDate(start: false),
                 icon: const Icon(Icons.event_outlined),
-                label: Text(
+                label: LocalizedText(
                   '${t('Hasta', 'Through')}: ${_dateLabel(_endDate)}',
                 ),
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _partialDay,
-                title: Text(t('Solo parte del día', 'Part of a day')),
-                subtitle: Text(t('Para una sola fecha', 'For one date')),
+                title: LocalizedText(t('Solo parte del día', 'Part of a day')),
+                subtitle: LocalizedText(
+                  t('Para una sola fecha', 'For one date'),
+                ),
                 onChanged: (value) {
                   setState(() {
                     _partialDay = value;
@@ -2487,7 +2594,7 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => _pickTime(start: true),
-                        child: Text(
+                        child: LocalizedText(
                           '${t('Inicio', 'Start')}: ${_timeLabel(_startTime)}',
                         ),
                       ),
@@ -2496,7 +2603,7 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => _pickTime(start: false),
-                        child: Text(
+                        child: LocalizedText(
                           '${t('Fin', 'End')}: ${_timeLabel(_endTime)}',
                         ),
                       ),
@@ -2521,7 +2628,7 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Text(
+                  child: LocalizedText(
                     _error!,
                     style: const TextStyle(color: Color(0xFF9A3E32)),
                   ),
@@ -2533,11 +2640,11 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(t('Cancelar', 'Cancel')),
+          child: LocalizedText(t('Cancelar', 'Cancel')),
         ),
         FilledButton(
           onPressed: _submit,
-          child: Text(t('Enviar solicitud', 'Submit request')),
+          child: LocalizedText(t('Enviar solicitud', 'Submit request')),
         ),
       ],
     );

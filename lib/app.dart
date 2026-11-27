@@ -9,14 +9,20 @@ import 'features/kiosk/kiosk_screen.dart';
 import 'data/employee_api.dart';
 import 'location/device_location_service.dart';
 
-class ClockInClockOutApp extends StatelessWidget {
+class ClockInClockOutApp extends StatefulWidget {
   const ClockInClockOutApp({super.key});
 
+  @override
+  State<ClockInClockOutApp> createState() => _ClockInClockOutAppState();
+}
+
+class _ClockInClockOutAppState extends State<ClockInClockOutApp> {
   static const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const _appMode = String.fromEnvironment(
     'APP_MODE',
     defaultValue: 'kiosk',
   );
+  Locale _locale = const Locale('en');
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +35,8 @@ class ClockInClockOutApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: const [Locale('en'), Locale('es')],
+      locale: _locale,
+      supportedLocales: const [Locale('en'), Locale('fr'), Locale('es')],
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
@@ -63,15 +70,27 @@ class ClockInClockOutApp extends StatelessWidget {
         ),
       ),
       home: switch (_appMode) {
-        'admin' => AdminScreen(api: AdminApi(baseUrl: _apiBaseUrl)),
+        'admin' => AdminScreen(
+          api: AdminApi(baseUrl: _apiBaseUrl),
+          locale: _locale,
+          onLocaleChanged: _setLocale,
+        ),
         'employee' => EmployeePortalScreen(
           api: EmployeeApi(baseUrl: _apiBaseUrl),
+          onLocaleChanged: _setLocale,
         ),
         _ => KioskScreen(
           api: AttendanceApi(baseUrl: _apiBaseUrl),
           locationService: DeviceLocationService(),
+          locale: _locale,
+          onLocaleChanged: _setLocale,
         ),
       },
     );
+  }
+
+  void _setLocale(Locale locale) {
+    if (!const ['en', 'fr', 'es'].contains(locale.languageCode)) return;
+    setState(() => _locale = Locale(locale.languageCode));
   }
 }

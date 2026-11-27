@@ -495,13 +495,14 @@ function save_employee_employment(int $employeeId, array $payload, array $admin)
         ]);
         $closeCompensation = $pdo->prepare(
             'UPDATE employee_compensation
-             SET effective_to = DATE_SUB(:effective_from, INTERVAL 1 DAY)
+             SET effective_to = DATE_SUB(:close_date, INTERVAL 1 DAY)
              WHERE employee_id = :employee_id
                AND effective_from < :effective_from_start
                AND (effective_to IS NULL OR effective_to >= :effective_from_end)
                AND superseded_at_utc IS NULL'
         );
         $closeCompensation->execute([
+            'close_date' => $data['effective_from'],
             'effective_from_start' => $data['effective_from'],
             'effective_from_end' => $data['effective_from'],
             'employee_id' => $employeeId,
@@ -546,13 +547,14 @@ function save_employee_employment(int $employeeId, array $payload, array $admin)
         ]);
         $closeSchedules = $pdo->prepare(
             'UPDATE employee_schedules
-             SET effective_to = DATE_SUB(:effective_from, INTERVAL 1 DAY)
+             SET effective_to = DATE_SUB(:close_date, INTERVAL 1 DAY)
              WHERE employee_id = :employee_id
                AND effective_from < :effective_from_start
                AND (effective_to IS NULL OR effective_to >= :effective_from_end)
                AND superseded_at_utc IS NULL'
         );
         $closeSchedules->execute([
+            'close_date' => $data['effective_from'],
             'effective_from_start' => $data['effective_from'],
             'effective_from_end' => $data['effective_from'],
             'employee_id' => $employeeId,
@@ -945,14 +947,18 @@ function active_employee_compensation(int $employeeId, string $date): ?array
                 holiday_option_agreed, agreement_note, effective_from,
                 effective_to
          FROM employee_compensation
-         WHERE employee_id = :employee_id
-           AND effective_from <= :date
-           AND (effective_to IS NULL OR effective_to >= :date)
+         WHERE employee_id = :employee_id_for_employee
+           AND effective_from <= :effective_from_date
+           AND (effective_to IS NULL OR effective_to >= :effective_to_date)
            AND superseded_at_utc IS NULL
          ORDER BY effective_from DESC
          LIMIT 1'
     );
-    $query->execute(['employee_id' => $employeeId, 'date' => $date]);
+    $query->execute([
+        'employee_id_for_employee' => $employeeId,
+        'effective_from_date' => $date,
+        'effective_to_date' => $date,
+    ]);
     $row = $query->fetch();
     if ($row === false) {
         return null;

@@ -978,23 +978,34 @@ function list_shifts(array $user): array
     );
 }
 
-function parse_admin_datetime(mixed $value, string $field): ?string
+function parse_admin_datetime(
+    mixed $value,
+    string $field,
+    ?string $timezone = null
+): ?string
 {
     if ($value === null) {
         return null;
     }
-    if (
-        !is_string($value) ||
-        preg_match('/(?:Z|[+-]\d{2}:\d{2})$/i', $value) !== 1
-    ) {
+    if (!is_string($value)) {
         throw new ApiException(
             400,
             'invalid_datetime',
-            "The {$field} time must include a timezone offset."
+            "The {$field} time is invalid."
         );
     }
     try {
-        $datetime = new DateTimeImmutable($value);
+        $hasOffset = preg_match('/(?:Z|[+-]\d{2}:\d{2})$/i', $value) === 1;
+        if ($hasOffset) {
+            $datetime = new DateTimeImmutable($value);
+        } elseif (
+            $timezone !== null &&
+            preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/', $value) === 1
+        ) {
+            $datetime = new DateTimeImmutable($value, new DateTimeZone($timezone));
+        } else {
+            throw new RuntimeException('A timezone is required.');
+        }
         $parseErrors = DateTimeImmutable::getLastErrors();
         if (
             $parseErrors !== false &&
@@ -1013,8 +1024,9 @@ function assert_shift_access(array $user, int $shiftId, bool $forUpdate = false)
 {
     $sql =
         'SELECT s.id, s.location_id, s.employee_id, s.clocked_in_at_utc,
-                s.clocked_out_at_utc
+                s.clocked_out_at_utc, l.timezone AS location_timezone
          FROM shifts AS s
+         LEFT JOIN locations AS l ON l.id = s.location_id
          WHERE s.id = :id';
     if ($forUpdate) {
         $sql .= ' FOR UPDATE';
@@ -1043,19 +1055,29 @@ function adjust_shift(int $shiftId, array $payload, array $user): array
     if (!array_key_exists('clocked_out_at', $payload)) {
         throw new ApiException(400, 'invalid_datetime', 'Clock-out must be provided as a time or null.');
     }
-    $newClockIn = parse_admin_datetime($payload['clocked_in_at'] ?? null, 'clock-in');
-    $newClockOut = parse_admin_datetime($payload['clocked_out_at'], 'clock-out');
-    if ($newClockIn === null) {
-        throw new ApiException(400, 'invalid_datetime', 'Clock-in time is required.');
-    }
-    if ($newClockOut !== null && $newClockOut <= $newClockIn) {
-        throw new ApiException(400, 'invalid_datetime', 'Clock-out must be later than clock-in.');
-    }
-
     $pdo = database();
     $pdo->beginTransaction();
     try {
         $shift = assert_shift_access($user, $shiftId, forUpdate: true);
+        $timezone = is_string($shift['location_timezone'] ?? null)
+            ? $shift['location_timezone']
+            : 'UTC';
+        $newClockIn = parse_admin_datetime(
+            $payload['clocked_in_at'] ?? null,
+            'clock-in',
+            $timezone
+        );
+        $newClockOut = parse_admin_datetime(
+            $payload['clocked_out_at'],
+            'clock-out',
+            $timezone
+        );
+        if ($newClockIn === null) {
+            throw new ApiException(400, 'invalid_datetime', 'Clock-in time is required.');
+        }
+        if ($newClockOut !== null && $newClockOut <= $newClockIn) {
+            throw new ApiException(400, 'invalid_datetime', 'Clock-out must be later than clock-in.');
+        }
 
         $audit = $pdo->prepare(
             'INSERT INTO shift_adjustments (

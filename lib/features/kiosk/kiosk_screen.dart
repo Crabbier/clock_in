@@ -1,19 +1,25 @@
+import '../../l10n/ui_text.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../data/attendance_api.dart';
 import '../../location/device_location_service.dart';
+import '../../l10n/language_picker.dart';
 
 class KioskScreen extends StatefulWidget {
   const KioskScreen({
     required this.api,
     required this.locationService,
+    required this.locale,
+    required this.onLocaleChanged,
     super.key,
   });
 
   final AttendanceApi api;
   final DeviceLocationService locationService;
+  final Locale locale;
+  final ValueChanged<Locale> onLocaleChanged;
 
   @override
   State<KioskScreen> createState() => _KioskScreenState();
@@ -165,7 +171,17 @@ class _KioskScreenState extends State<KioskScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _Brand(),
+          Row(
+            children: [
+              const _Brand(),
+              const Spacer(),
+              LanguagePicker(
+                locale: widget.locale,
+                onChanged: widget.onLocaleChanged,
+                compact: true,
+              ),
+            ],
+          ),
           const Spacer(),
           const Icon(
             Icons.waving_hand_rounded,
@@ -173,7 +189,7 @@ class _KioskScreenState extends State<KioskScreen> {
             size: 36,
           ),
           const SizedBox(height: 18),
-          Text(
+          LocalizedText(
             'Welcome to work.',
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
               color: Colors.white,
@@ -181,7 +197,7 @@ class _KioskScreenState extends State<KioskScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
+          LocalizedText(
             'Enter your 6-digit employee code to clock in or out.',
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               color: const Color(0xFFD4E5DF),
@@ -189,7 +205,7 @@ class _KioskScreenState extends State<KioskScreen> {
             ),
           ),
           const Spacer(),
-          Text(
+          LocalizedText(
             MaterialLocalizations.of(context).formatTimeOfDay(
               TimeOfDay.fromDateTime(_now),
               alwaysUse24HourFormat: true,
@@ -201,7 +217,7 @@ class _KioskScreenState extends State<KioskScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
+          LocalizedText(
             dateText,
             style: Theme.of(
               context,
@@ -217,7 +233,13 @@ class _KioskScreenState extends State<KioskScreen> {
       children: [
         const _Brand(compact: true),
         const Spacer(),
-        Text(
+        LanguagePicker(
+          locale: widget.locale,
+          onChanged: widget.onLocaleChanged,
+          compact: true,
+        ),
+        const SizedBox(width: 8),
+        LocalizedText(
           MaterialLocalizations.of(context).formatTimeOfDay(
             TimeOfDay.fromDateTime(_now),
             alwaysUse24HourFormat: true,
@@ -245,7 +267,7 @@ class _KioskScreenState extends State<KioskScreen> {
             const _ConfigurationNotice(),
             const SizedBox(height: 14),
           ],
-          Text(
+          LocalizedText(
             'Employee code',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
               color: const Color(0xFF193A33),
@@ -253,7 +275,7 @@ class _KioskScreenState extends State<KioskScreen> {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
+          LocalizedText(
             'Your code stays private on this screen.',
             style: Theme.of(
               context,
@@ -267,7 +289,7 @@ class _KioskScreenState extends State<KioskScreen> {
               duration: const Duration(milliseconds: 180),
               constraints: const BoxConstraints(minHeight: 40),
               alignment: Alignment.center,
-              child: Text(
+              child: LocalizedText(
                 _message!,
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -299,7 +321,7 @@ class _KioskScreenState extends State<KioskScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.check_circle_outline),
-              label: Text(_isSubmitting ? 'Please wait' : 'Confirm'),
+              label: LocalizedText(_isSubmitting ? 'Please wait' : 'Confirm'),
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF176B58),
                 foregroundColor: Colors.white,
@@ -373,7 +395,7 @@ class _Brand extends StatelessWidget {
           child: const Icon(Icons.schedule_rounded, color: Color(0xFF123B34)),
         ),
         const SizedBox(width: 12),
-        Text(
+        LocalizedText(
           'PUNCH',
           style: TextStyle(
             color: color,
@@ -447,7 +469,7 @@ class _NumberKey extends StatelessWidget {
                       : const Color(0xFFA8B5AF),
                   size: 23,
                 )
-              : Text(
+              : LocalizedText(
                   label!,
                   style: TextStyle(
                     color: enabled
@@ -475,7 +497,7 @@ class _ConfigurationNotice extends StatelessWidget {
         color: const Color(0xFFFFF4E5),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: const Text(
+      child: const LocalizedText(
         'API address not configured. See the setup guide before recording shifts.',
         textAlign: TextAlign.center,
         style: TextStyle(color: Color(0xFF794313), fontSize: 12),

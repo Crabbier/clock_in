@@ -10,6 +10,24 @@ if ($utcValue !== '2026-11-15 14:30:00') {
     throw new RuntimeException('Shift correction timestamps must be normalized to UTC.');
 }
 
+$summerLocalValue = parse_admin_datetime(
+    '2026-07-15T09:30:00',
+    'clock-in',
+    'America/Toronto'
+);
+if ($summerLocalValue !== '2026-07-15 13:30:00') {
+    throw new RuntimeException('Local shift corrections must use daylight-saving time.');
+}
+
+$winterLocalValue = parse_admin_datetime(
+    '2026-11-15T09:30:00',
+    'clock-in',
+    'America/Toronto'
+);
+if ($winterLocalValue !== '2026-11-15 14:30:00') {
+    throw new RuntimeException('Local shift corrections must use standard time.');
+}
+
 $rejectedMissingOffset = false;
 try {
     parse_admin_datetime('2026-11-15T09:30:00', 'clock-in');

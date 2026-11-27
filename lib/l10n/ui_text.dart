@@ -1,0 +1,1868 @@
+import 'package:flutter/material.dart';
+
+const Map<String, Map<String, String>> _translations = {
+  'Panel de administración': {
+    'en': 'Administration',
+    'fr': 'Administration',
+    'es': 'Panel de administración',
+  },
+  'Inicia sesión con tu cuenta de trabajo.': {
+    'en': 'Sign in with your work account.',
+    'fr': 'Connectez-vous avec votre compte professionnel.',
+    'es': 'Inicia sesión con tu cuenta de trabajo.',
+  },
+  'Iniciar sesión': {
+    'en': 'Sign in',
+    'fr': 'Se connecter',
+    'es': 'Iniciar sesión',
+  },
+  'Correo electrónico': {
+    'en': 'Email address',
+    'fr': 'Adresse courriel',
+    'es': 'Correo electrónico',
+  },
+  'Contraseña': {'en': 'Password', 'fr': 'Mot de passe', 'es': 'Contraseña'},
+  'Empleados': {'en': 'Employees', 'fr': 'Employés', 'es': 'Empleados'},
+  'Sucursales': {'en': 'Locations', 'fr': 'Établissements', 'es': 'Sucursales'},
+  'Turnos': {'en': 'Shifts', 'fr': 'Quarts de travail', 'es': 'Turnos'},
+  'El GPS identifica la sucursal; cada empleado solo puede fichar en las asignadas.':
+      {
+        'en':
+            'GPS identifies the location; employees can only clock in at assigned locations.',
+        'fr':
+            'Le GPS identifie l’établissement; chaque employé peut pointer uniquement aux établissements qui lui sont attribués.',
+        'es':
+            'El GPS identifica la sucursal; cada empleado solo puede fichar en las asignadas.',
+      },
+  'Todavía no hay sucursales': {
+    'en': 'No locations yet',
+    'fr': 'Aucun établissement pour le moment',
+    'es': 'Todavía no hay sucursales',
+  },
+  'Un administrador debe crear la primera ubicación.': {
+    'en': 'An administrator must create the first location.',
+    'fr': 'Un administrateur doit créer le premier établissement.',
+    'es': 'Un administrador debe crear la primera ubicación.',
+  },
+  'Registro de turnos': {
+    'en': 'Shift log',
+    'fr': 'Registre des quarts',
+    'es': 'Registro de turnos',
+  },
+  'Las horas se muestran en la zona horaria de cada sucursal.': {
+    'en': 'Times are shown in each location’s time zone.',
+    'fr': 'Les heures sont affichées dans le fuseau horaire de chaque établissement.',
+    'es': 'Las horas se muestran en la zona horaria de cada sucursal.',
+  },
+  'Activa': {'en': 'Active', 'fr': 'Active', 'es': 'Activa'},
+  'Inactiva': {'en': 'Inactive', 'fr': 'Inactive', 'es': 'Inactiva'},
+  'Abierto': {'en': 'Open', 'fr': 'En cours', 'es': 'Abierto'},
+  'Cerrado': {'en': 'Closed', 'fr': 'Terminé', 'es': 'Cerrado'},
+  'Radio': {'en': 'Radius', 'fr': 'Rayon', 'es': 'Radio'},
+  'Precisión máx.': {
+    'en': 'Max. accuracy',
+    'fr': 'Précision max.',
+    'es': 'Precisión máx.',
+  },
+  'Ausencias': {'en': 'Time off', 'fr': 'Congés', 'es': 'Ausencias'},
+  'Administrador': {
+    'en': 'Administrator',
+    'fr': 'Administrateur',
+    'es': 'Administrador',
+  },
+  'Manager': {'en': 'Manager', 'fr': 'Gestionnaire', 'es': 'Manager'},
+  'Actualizar': {'en': 'Refresh', 'fr': 'Actualiser', 'es': 'Actualizar'},
+  'Cerrar sesión': {
+    'en': 'Sign out',
+    'fr': 'Se déconnecter',
+    'es': 'Cerrar sesión',
+  },
+  'Equipo': {'en': 'Team', 'fr': 'Équipe', 'es': 'Equipo'},
+  'Los códigos se muestran una sola vez al crearlos o restablecerlos.': {
+    'en': 'Codes are shown only once when created or reset.',
+    'fr':
+        'Les codes ne sont affichés qu’une seule fois lors de leur création ou réinitialisation.',
+    'es': 'Los códigos se muestran una sola vez al crearlos o restablecerlos.',
+  },
+  'Añadir empleado': {
+    'en': 'Add employee',
+    'fr': 'Ajouter un employé',
+    'es': 'Añadir empleado',
+  },
+  'Todavía no hay empleados': {
+    'en': 'No employees yet',
+    'fr': 'Aucun employé pour le moment',
+    'es': 'Todavía no hay empleados',
+  },
+  'Añade un empleado y asígnalo a una o más sucursales.': {
+    'en': 'Add an employee and assign them to one or more locations.',
+    'fr': 'Ajoutez un employé et attribuez-lui un ou plusieurs établissements.',
+    'es': 'Añade un empleado y asígnalo a una o más sucursales.',
+  },
+  'Empleados activos': {
+    'en': 'Active employees',
+    'fr': 'Employés actifs',
+    'es': 'Empleados activos',
+  },
+  'Turnos abiertos': {
+    'en': 'Open shifts',
+    'fr': 'Quarts en cours',
+    'es': 'Turnos abiertos',
+  },
+  'Sucursales activas': {
+    'en': 'Active locations',
+    'fr': 'Établissements actifs',
+    'es': 'Sucursales activas',
+  },
+  'Pago privado': {
+    'en': 'Pay is private',
+    'fr': 'Rémunération privée',
+    'es': 'Pago privado',
+  },
+  'Pago sin configurar': {
+    'en': 'Pay not configured',
+    'fr': 'Rémunération non configurée',
+    'es': 'Pago sin configurar',
+  },
+  'Activo': {'en': 'Active', 'fr': 'Actif', 'es': 'Activo'},
+  'Inactivo': {'en': 'Inactive', 'fr': 'Inactif', 'es': 'Inactivo'},
+  'Turno abierto': {
+    'en': 'Open shift',
+    'fr': 'Quart en cours',
+    'es': 'Turno abierto',
+  },
+  'Sin acceso al portal': {
+    'en': 'No portal access',
+    'fr': 'Aucun accès au portail',
+    'es': 'Sin acceso al portal',
+  },
+  'Acciones': {'en': 'Actions', 'fr': 'Actions', 'es': 'Acciones'},
+  'Editar sucursales': {
+    'en': 'Edit locations',
+    'fr': 'Modifier les établissements',
+    'es': 'Editar sucursales',
+  },
+  'Editar perfil, pago y horario': {
+    'en': 'Edit profile, pay and schedule',
+    'fr': 'Modifier le profil, la rémunération et l’horaire',
+    'es': 'Editar perfil, pago y horario',
+  },
+  'Programar turno especial': {
+    'en': 'Schedule special shift',
+    'fr': 'Planifier un quart spécial',
+    'es': 'Programar turno especial',
+  },
+  'Cancelar turno especial': {
+    'en': 'Cancel special shift',
+    'fr': 'Annuler le quart spécial',
+    'es': 'Cancelar turno especial',
+  },
+  'Importar historial de nómina': {
+    'en': 'Import payroll history',
+    'fr': 'Importer l’historique de paie',
+    'es': 'Importar historial de nómina',
+  },
+  'Restablecer código': {
+    'en': 'Reset clock-in code',
+    'fr': 'Réinitialiser le code de pointage',
+    'es': 'Restablecer código',
+  },
+  'Crear acceso al portal': {
+    'en': 'Create portal access',
+    'fr': 'Créer un accès au portail',
+    'es': 'Crear acceso al portal',
+  },
+  'Restablecer acceso al portal': {
+    'en': 'Reset portal access',
+    'fr': 'Réinitialiser l’accès au portail',
+    'es': 'Restablecer acceso al portal',
+  },
+  'Sucursales creadas.': {
+    'en': 'Location created.',
+    'fr': 'Établissement créé.',
+    'es': 'Sucursal creada.',
+  },
+  'Sucursal creada.': {
+    'en': 'Location created.',
+    'fr': 'Établissement créé.',
+    'es': 'Sucursal creada.',
+  },
+  'Sucursal actualizada.': {
+    'en': 'Location updated.',
+    'fr': 'Établissement mis à jour.',
+    'es': 'Sucursal actualizada.',
+  },
+  'Primero crea y activa una sucursal.': {
+    'en': 'Create and activate a location first.',
+    'fr': 'Créez et activez d’abord un établissement.',
+    'es': 'Primero crea y activa una sucursal.',
+  },
+  'Empleado creado': {
+    'en': 'Employee created',
+    'fr': 'Employé créé',
+    'es': 'Empleado creado',
+  },
+  'Nuevo código': {
+    'en': 'New code',
+    'fr': 'Nouveau code',
+    'es': 'Nuevo código',
+  },
+  'Restablecer contraseña del portal': {
+    'en': 'Reset portal password',
+    'fr': 'Réinitialiser le mot de passe du portail',
+    'es': 'Restablecer contraseña del portal',
+  },
+  'Generar contraseña temporal': {
+    'en': 'Generate temporary password',
+    'fr': 'Générer un mot de passe temporaire',
+    'es': 'Generar contraseña temporal',
+  },
+  'Acceso restablecido': {
+    'en': 'Access reset',
+    'fr': 'Accès réinitialisé',
+    'es': 'Acceso restablecido',
+  },
+  'Contraseña temporal': {
+    'en': 'Temporary password',
+    'fr': 'Mot de passe temporaire',
+    'es': 'Contraseña temporal',
+  },
+  'Acceso al portal creado': {
+    'en': 'Portal access created',
+    'fr': 'Accès au portail créé',
+    'es': 'Acceso al portal creado',
+  },
+  'Solicitud aprobada.': {
+    'en': 'Request approved.',
+    'fr': 'Demande approuvée.',
+    'es': 'Solicitud aprobada.',
+  },
+  'Solicitud rechazada.': {
+    'en': 'Request declined.',
+    'fr': 'Demande refusée.',
+    'es': 'Solicitud rechazada.',
+  },
+  'Desactivar empleado': {
+    'en': 'Deactivate employee',
+    'fr': 'Désactiver l’employé',
+    'es': 'Desactivar empleado',
+  },
+  'Activar empleado': {
+    'en': 'Activate employee',
+    'fr': 'Activer l’employé',
+    'es': 'Activar empleado',
+  },
+  'Desactivar': {'en': 'Deactivate', 'fr': 'Désactiver', 'es': 'Desactivar'},
+  'Activar': {'en': 'Activate', 'fr': 'Activer', 'es': 'Activar'},
+  'Empleado desactivado.': {
+    'en': 'Employee deactivated.',
+    'fr': 'Employé désactivé.',
+    'es': 'Empleado desactivado.',
+  },
+  'Empleado activado.': {
+    'en': 'Employee activated.',
+    'fr': 'Employé activé.',
+    'es': 'Empleado activado.',
+  },
+  'Sucursales del empleado actualizadas.': {
+    'en': 'Employee locations updated.',
+    'fr': 'Établissements de l’employé mis à jour.',
+    'es': 'Sucursales del empleado actualizadas.',
+  },
+  'Perfil, compensación y horario actualizados.': {
+    'en': 'Profile, compensation and schedule updated.',
+    'fr': 'Profil, rémunération et horaire mis à jour.',
+    'es': 'Perfil, compensación y horario actualizados.',
+  },
+  'No se encontraron filas de historial válidas.': {
+    'en': 'No valid history rows were found.',
+    'fr': 'Aucune ligne d’historique valide trouvée.',
+    'es': 'No se encontraron filas de historial válidas.',
+  },
+  'Cada fila CSV debe tener 5 columnas: inicio, fin, salario regular, vacaciones y días pagados.': {
+    'en':
+        'Each CSV row needs 5 columns: start, end, regular wages, vacation pay and paid days.',
+    'fr':
+        'Chaque ligne CSV doit contenir 5 colonnes : début, fin, salaire régulier, indemnité de vacances et jours payés.',
+    'es':
+        'Cada fila CSV debe tener 5 columnas: inicio, fin, salario regular, vacaciones y días pagados.',
+  },
+  'Los importes y días del CSV deben ser números.': {
+    'en': 'CSV amounts and days must be numeric.',
+    'fr': 'Les montants et les jours du CSV doivent être numériques.',
+    'es': 'Los importes y días del CSV deben ser números.',
+  },
+  'Asigna al empleado a una sucursal activa primero.': {
+    'en': 'Assign the employee to an active location first.',
+    'fr': 'Attribuez d’abord l’employé à un établissement actif.',
+    'es': 'Asigna al empleado a una sucursal activa primero.',
+  },
+  'Turno especial programado.': {
+    'en': 'Special shift scheduled.',
+    'fr': 'Quart spécial planifié.',
+    'es': 'Turno especial programado.',
+  },
+  'El turno especial seleccionado dejará de aparecer en el calendario.': {
+    'en': 'The selected special shift will no longer appear on the calendar.',
+    'fr': 'Le quart spécial sélectionné n’apparaîtra plus au calendrier.',
+    'es': 'El turno especial seleccionado dejará de aparecer en el calendario.',
+  },
+  'Cancelar turno': {
+    'en': 'Cancel shift',
+    'fr': 'Annuler le quart',
+    'es': 'Cancelar turno',
+  },
+  'Turno especial cancelado.': {
+    'en': 'Special shift cancelled.',
+    'fr': 'Quart spécial annulé.',
+    'es': 'Turno especial cancelado.',
+  },
+  'Turno corregido y cambio registrado en la auditoría.': {
+    'en': 'Shift corrected and change recorded in the audit history.',
+    'fr': 'Quart corrigé et modification inscrite au journal d’audit.',
+    'es': 'Turno corregido y cambio registrado en la auditoría.',
+  },
+  'Historial de correcciones': {
+    'en': 'Correction history',
+    'fr': 'Historique des corrections',
+    'es': 'Historial de correcciones',
+  },
+  'Este turno todavía no tiene correcciones.': {
+    'en': 'This shift has no corrections yet.',
+    'fr': 'Ce quart n’a pas encore de corrections.',
+    'es': 'Este turno todavía no tiene correcciones.',
+  },
+  'Cerrar': {'en': 'Close', 'fr': 'Fermer', 'es': 'Cerrar'},
+  'Este código solo se muestra ahora. Compártelo con el empleado de forma segura.': {
+    'en': 'This code is shown only once. Share it securely with the employee.',
+    'fr':
+        'Ce code n’est affiché qu’une seule fois. Communiquez-le à l’employé de façon sécuritaire.',
+    'es':
+        'Este código solo se muestra ahora. Compártelo con el empleado de forma segura.',
+  },
+  'Código de empleado': {
+    'en': 'Employee code',
+    'fr': 'Code d’employé',
+    'es': 'Código de empleado',
+  },
+  'Código copiado.': {
+    'en': 'Code copied.',
+    'fr': 'Code copié.',
+    'es': 'Código copiado.',
+  },
+  'Copiar': {'en': 'Copy', 'fr': 'Copier', 'es': 'Copiar'},
+  'Listo': {'en': 'Done', 'fr': 'Terminé', 'es': 'Listo'},
+  'Cancelar': {'en': 'Cancel', 'fr': 'Annuler', 'es': 'Cancelar'},
+  'No hay turnos especiales programados.': {
+    'en': 'No special shifts scheduled.',
+    'fr': 'Aucun quart spécial planifié.',
+    'es': 'No hay turnos especiales programados.',
+  },
+  'Guardar': {'en': 'Save', 'fr': 'Enregistrer', 'es': 'Guardar'},
+  'Horario semanal recurrente': {
+    'en': 'Recurring weekly schedule',
+    'fr': 'Horaire hebdomadaire récurrent',
+    'es': 'Horario semanal recurrente',
+  },
+  'Lun–Vie 9–5': {
+    'en': 'Mon–Fri 9–5',
+    'fr': 'Lun–Ven 9–17',
+    'es': 'Lun–Vie 9–5',
+  },
+  'Importar nómina histórica': {
+    'en': 'Import payroll history',
+    'fr': 'Importer l’historique de paie',
+    'es': 'Importar nómina histórica',
+  },
+  'CSV de historial': {
+    'en': 'Payroll history CSV',
+    'fr': 'Fichier CSV de l’historique de paie',
+    'es': 'CSV de historial',
+  },
+  'Programar': {'en': 'Schedule', 'fr': 'Planifier', 'es': 'Programar'},
+  'Nueva sucursal': {
+    'en': 'New location',
+    'fr': 'Nouvel établissement',
+    'es': 'Nueva sucursal',
+  },
+  'Editar sucursal': {
+    'en': 'Edit location',
+    'fr': 'Modifier l’établissement',
+    'es': 'Editar sucursal',
+  },
+  'Nombre': {'en': 'Name', 'fr': 'Nom', 'es': 'Nombre'},
+  'Dirección': {'en': 'Address', 'fr': 'Adresse', 'es': 'Dirección'},
+  'Zona horaria': {
+    'en': 'Time zone',
+    'fr': 'Fuseau horaire',
+    'es': 'Zona horaria',
+  },
+  'Obtener coordenadas': {
+    'en': 'Find coordinates',
+    'fr': 'Obtenir les coordonnées',
+    'es': 'Obtener coordenadas',
+  },
+  'Geocerca: radio de 500 m · precisión máxima de 100 m': {
+    'en': 'Geofence: 500 m radius · 100 m maximum accuracy',
+    'fr': 'Géorepérage : rayon de 500 m · précision maximale de 100 m',
+    'es': 'Geocerca: radio de 500 m · precisión máxima de 100 m',
+  },
+  'Búsqueda de direcciones con OpenStreetMap.': {
+    'en': 'Address search powered by OpenStreetMap.',
+    'fr': 'Recherche d’adresses avec OpenStreetMap.',
+    'es': 'Búsqueda de direcciones con OpenStreetMap.',
+  },
+  'Ontario': {'en': 'Ontario', 'fr': 'Ontario', 'es': 'Ontario'},
+  'Quebec': {'en': 'Quebec', 'fr': 'Québec', 'es': 'Quebec'},
+  'British Columbia': {
+    'en': 'British Columbia',
+    'fr': 'Colombie-Britannique',
+    'es': 'British Columbia',
+  },
+  'Alberta': {'en': 'Alberta', 'fr': 'Alberta', 'es': 'Alberta'},
+  'Manitoba': {'en': 'Manitoba', 'fr': 'Manitoba', 'es': 'Manitoba'},
+  'Saskatchewan': {
+    'en': 'Saskatchewan',
+    'fr': 'Saskatchewan',
+    'es': 'Saskatchewan',
+  },
+  'Nova Scotia': {
+    'en': 'Nova Scotia',
+    'fr': 'Nouvelle-Écosse',
+    'es': 'Nova Scotia',
+  },
+  'New Brunswick': {
+    'en': 'New Brunswick',
+    'fr': 'Nouveau-Brunswick',
+    'es': 'New Brunswick',
+  },
+  'Prince Edward Island': {
+    'en': 'Prince Edward Island',
+    'fr': 'Île-du-Prince-Édouard',
+    'es': 'Prince Edward Island',
+  },
+  'Newfoundland and Labrador': {
+    'en': 'Newfoundland and Labrador',
+    'fr': 'Terre-Neuve-et-Labrador',
+    'es': 'Newfoundland and Labrador',
+  },
+  'Northwest Territories': {
+    'en': 'Northwest Territories',
+    'fr': 'Territoires du Nord-Ouest',
+    'es': 'Northwest Territories',
+  },
+  'Nunavut': {'en': 'Nunavut', 'fr': 'Nunavut', 'es': 'Nunavut'},
+  'Yukon': {'en': 'Yukon', 'fr': 'Yukon', 'es': 'Yukon'},
+  'Federal': {'en': 'Federal', 'fr': 'Fédéral', 'es': 'Federal'},
+  'Good Friday': {
+    'en': 'Good Friday',
+    'fr': 'Vendredi saint',
+    'es': 'Good Friday',
+  },
+  'Easter Monday': {
+    'en': 'Easter Monday',
+    'fr': 'Lundi de Pâques',
+    'es': 'Easter Monday',
+  },
+  'Sucursal activa': {
+    'en': 'Active location',
+    'fr': 'Établissement actif',
+    'es': 'Sucursal activa',
+  },
+  'Perfil': {'en': 'Profile', 'fr': 'Profil', 'es': 'Perfil'},
+  'Nombre completo': {
+    'en': 'Full name',
+    'fr': 'Nom complet',
+    'es': 'Nombre completo',
+  },
+  'Correo del portal del empleado': {
+    'en': 'Employee portal email',
+    'fr': 'Courriel du portail employé',
+    'es': 'Correo del portal del empleado',
+  },
+  'Crea o restablece el acceso desde las acciones del empleado.': {
+    'en': 'Create or reset portal access from the employee actions menu.',
+    'fr':
+        'Créez ou réinitialisez l’accès dans le menu des actions de l’employé.',
+    'es': 'Crea o restablece el acceso desde las acciones del empleado.',
+  },
+  'Sucursales asignadas': {
+    'en': 'Assigned locations',
+    'fr': 'Établissements attribués',
+    'es': 'Sucursales asignadas',
+  },
+  'Compensación bruta (CAD)': {
+    'en': 'Gross compensation (CAD)',
+    'fr': 'Rémunération brute (CAD)',
+    'es': 'Compensación bruta (CAD)',
+  },
+  'Modalidad': {
+    'en': 'Pay type',
+    'fr': 'Type de rémunération',
+    'es': 'Modalidad',
+  },
+  'Por hora': {'en': 'Hourly', 'fr': 'À l’heure', 'es': 'Por hora'},
+  'Salario anual': {
+    'en': 'Annual salary',
+    'fr': 'Salaire annuel',
+    'es': 'Salario anual',
+  },
+  'Tarifa bruta / hora': {
+    'en': 'Gross hourly rate',
+    'fr': 'Taux horaire brut',
+    'es': 'Tarifa bruta / hora',
+  },
+  'Salario bruto / año': {
+    'en': 'Gross annual salary',
+    'fr': 'Salaire annuel brut',
+    'es': 'Salario bruto / año',
+  },
+  'Horas semanales': {
+    'en': 'Weekly hours',
+    'fr': 'Heures par semaine',
+    'es': 'Horas semanales',
+  },
+  'Vacaciones (%)': {
+    'en': 'Vacation pay (%)',
+    'fr': 'Indemnité de vacances (%)',
+    'es': 'Vacaciones (%)',
+  },
+  'Pago si trabaja en feriado': {
+    'en': 'Pay when working on a holiday',
+    'fr': 'Rémunération lors du travail un jour férié',
+    'es': 'Pago si trabaja en feriado',
+  },
+  'Usar opción legal predeterminada': {
+    'en': 'Use jurisdiction default',
+    'fr': 'Utiliser l’option légale par défaut',
+    'es': 'Usar opción legal predeterminada',
+  },
+  'Prima en efectivo': {
+    'en': 'Cash premium',
+    'fr': 'Prime en argent',
+    'es': 'Prima en efectivo',
+  },
+  'Día sustituto pagado': {
+    'en': 'Paid substitute day',
+    'fr': 'Congé payé de remplacement',
+    'es': 'Día sustituto pagado',
+  },
+  'Existe el acuerdo escrito/electrónico requerido cuando aplica': {
+    'en': 'Required written/electronic agreement is in place where applicable',
+    'fr': 'L’accord écrit ou électronique requis est en place, le cas échéant',
+    'es': 'Existe el acuerdo escrito/electrónico requerido cuando aplica',
+  },
+  'Referencia/nota del acuerdo (opcional)': {
+    'en': 'Agreement reference/note (optional)',
+    'fr': 'Référence/note de l’accord (facultatif)',
+    'es': 'Referencia/nota del acuerdo (opcional)',
+  },
+  'Sucursal': {'en': 'Location', 'fr': 'Établissement', 'es': 'Sucursal'},
+  'Inicio': {'en': 'Start', 'fr': 'Début', 'es': 'Inicio'},
+  'Descanso min': {
+    'en': 'Break (min)',
+    'fr': 'Pause (min)',
+    'es': 'Descanso min',
+  },
+  'Guardar cambios': {
+    'en': 'Save changes',
+    'fr': 'Enregistrer les modifications',
+    'es': 'Guardar cambios',
+  },
+  'Escribe el nombre del empleado.': {
+    'en': 'Enter the employee name.',
+    'fr': 'Saisissez le nom de l’employé.',
+    'es': 'Escribe el nombre del empleado.',
+  },
+  'Asigna al empleado a una o más sucursales.': {
+    'en': 'Assign the employee to one or more locations.',
+    'fr': 'Attribuez l’employé à un ou plusieurs établissements.',
+    'es': 'Asigna al empleado a una o más sucursales.',
+  },
+  'Empleado ·': {'en': 'Employee ·', 'fr': 'Employé ·', 'es': 'Empleado ·'},
+  'Nueva solicitud': {
+    'en': 'New request',
+    'fr': 'Nouvelle demande',
+    'es': 'Nueva solicitud',
+  },
+  'Todas las sucursales': {
+    'en': 'All locations',
+    'fr': 'Tous les établissements',
+    'es': 'Todas las sucursales',
+  },
+  'Estado': {'en': 'Status', 'fr': 'Statut', 'es': 'Estado'},
+  'Abiertos': {'en': 'Open', 'fr': 'En cours', 'es': 'Abiertos'},
+  'Cerrados': {'en': 'Closed', 'fr': 'Terminés', 'es': 'Cerrados'},
+  'No hay turnos para mostrar': {
+    'en': 'No shifts to show',
+    'fr': 'Aucun quart à afficher',
+    'es': 'No hay turnos para mostrar',
+  },
+  'Prueba otro filtro o actualiza la lista.': {
+    'en': 'Try another filter or refresh the list.',
+    'fr': 'Essayez un autre filtre ou actualisez la liste.',
+    'es': 'Prueba otro filtro o actualiza la lista.',
+  },
+  'Corregir turno': {
+    'en': 'Correct shift',
+    'fr': 'Corriger le quart',
+    'es': 'Corregir turno',
+  },
+  'Ver auditoría': {
+    'en': 'View audit history',
+    'fr': 'Voir le journal d’audit',
+    'es': 'Ver auditoría',
+  },
+  'Entrada': {'en': 'Clock-in', 'fr': 'Entrée', 'es': 'Entrada'},
+  'Salida': {'en': 'Clock-out', 'fr': 'Sortie', 'es': 'Salida'},
+  'Horas': {'en': 'Hours', 'fr': 'Heures', 'es': 'Horas'},
+  'Turno en curso': {
+    'en': 'In progress',
+    'fr': 'En cours',
+    'es': 'Turno en curso',
+  },
+  'Solicitudes de ausencia': {
+    'en': 'Time-off requests',
+    'fr': 'Demandes de congé',
+    'es': 'Solicitudes de ausencia',
+  },
+  'Revisa vacaciones y otras ausencias de tus sucursales asignadas.': {
+    'en': 'Review vacation and other time off for your assigned locations.',
+    'fr':
+        'Examinez les vacances et autres congés de vos établissements attribués.',
+    'es': 'Revisa vacaciones y otras ausencias de tus sucursales asignadas.',
+  },
+  'Estado de solicitud': {
+    'en': 'Request status',
+    'fr': 'Statut de la demande',
+    'es': 'Estado de solicitud',
+  },
+  'Pendientes': {'en': 'Pending', 'fr': 'En attente', 'es': 'Pendientes'},
+  'Aprobadas': {'en': 'Approved', 'fr': 'Approuvées', 'es': 'Aprobadas'},
+  'Rechazadas': {'en': 'Declined', 'fr': 'Refusées', 'es': 'Rechazadas'},
+  'Todas': {'en': 'All', 'fr': 'Toutes', 'es': 'Todas'},
+  'No hay solicitudes en esta vista': {
+    'en': 'No requests in this view',
+    'fr': 'Aucune demande dans cette vue',
+    'es': 'No hay solicitudes en esta vista',
+  },
+  'Actualiza la lista o cambia el filtro de estado.': {
+    'en': 'Refresh the list or change the status filter.',
+    'fr': 'Actualisez la liste ou modifiez le filtre de statut.',
+    'es': 'Actualiza la lista o cambia el filtro de estado.',
+  },
+  'Fechas': {'en': 'Dates', 'fr': 'Dates', 'es': 'Fechas'},
+  'Horario': {'en': 'Schedule', 'fr': 'Horaire', 'es': 'Horario'},
+  'Aprobada': {'en': 'Approved', 'fr': 'Approuvée', 'es': 'Aprobada'},
+  'Rechazada': {'en': 'Declined', 'fr': 'Refusée', 'es': 'Rechazada'},
+  'Retirada': {'en': 'Withdrawn', 'fr': 'Retirée', 'es': 'Retirada'},
+  'Pendiente': {'en': 'Pending', 'fr': 'En attente', 'es': 'Pendiente'},
+  'Vacaciones': {'en': 'Vacation', 'fr': 'Vacances', 'es': 'Vacaciones'},
+  'Enfermedad': {
+    'en': 'Sick leave',
+    'fr': 'Congé de maladie',
+    'es': 'Enfermedad',
+  },
+  'Otra ausencia': {
+    'en': 'Other time off',
+    'fr': 'Autre congé',
+    'es': 'Otra ausencia',
+  },
+  'Día completo': {
+    'en': 'Full day',
+    'fr': 'Journée complète',
+    'es': 'Día completo',
+  },
+  'Aprobar': {'en': 'Approve', 'fr': 'Approuver', 'es': 'Aprobar'},
+  'Rechazar': {'en': 'Decline', 'fr': 'Refuser', 'es': 'Rechazar'},
+  'Revisa las fechas seleccionadas.': {
+    'en': 'Review the selected dates.',
+    'fr': 'Vérifiez les dates sélectionnées.',
+    'es': 'Revisa las fechas seleccionadas.',
+  },
+  'El empleado debe tener al menos una sucursal.': {
+    'en': 'The employee must have at least one location.',
+    'fr': 'L’employé doit avoir au moins un établissement.',
+    'es': 'El empleado debe tener al menos una sucursal.',
+  },
+  'El código actual de ': {
+    'en': 'The current code for ',
+    'fr': 'Le code actuel de ',
+    'es': 'El código actual de ',
+  },
+  'Welcome to work.': {
+    'en': 'Welcome to work.',
+    'fr': 'Bienvenue au travail.',
+    'es': 'Bienvenido al trabajo.',
+  },
+  'Enter your 6-digit employee code to clock in or out.': {
+    'en': 'Enter your 6-digit employee code to clock in or out.',
+    'fr':
+        'Saisissez votre code d’employé à 6 chiffres pour pointer votre arrivée ou votre départ.',
+    'es':
+        'Ingresa tu código de empleado de 6 dígitos para registrar entrada o salida.',
+  },
+  'Employee code': {
+    'en': 'Employee code',
+    'fr': 'Code d’employé',
+    'es': 'Código de empleado',
+  },
+  'Your code stays private on this screen.': {
+    'en': 'Your code stays private on this screen.',
+    'fr': 'Votre code reste privé sur cet écran.',
+    'es': 'Tu código se mantiene privado en esta pantalla.',
+  },
+  'Checking your location…': {
+    'en': 'Checking your location…',
+    'fr': 'Vérification de votre emplacement…',
+    'es': 'Verificando tu ubicación…',
+  },
+  'Recording your attendance…': {
+    'en': 'Recording your attendance…',
+    'fr': 'Enregistrement de votre présence…',
+    'es': 'Registrando tu asistencia…',
+  },
+  'Clock-in recorded': {
+    'en': 'Clock-in recorded',
+    'fr': 'Arrivée enregistrée',
+    'es': 'Entrada registrada',
+  },
+  'Clock-out recorded': {
+    'en': 'Clock-out recorded',
+    'fr': 'Départ enregistré',
+    'es': 'Salida registrada',
+  },
+  'Confirm': {'en': 'Confirm', 'fr': 'Confirmer', 'es': 'Confirmar'},
+  'Please wait': {
+    'en': 'Please wait',
+    'fr': 'Veuillez patienter',
+    'es': 'Espera un momento',
+  },
+  'API address not configured. See the setup guide before recording shifts.': {
+    'en':
+        'API address not configured. See the setup guide before recording shifts.',
+    'fr':
+        'Adresse de l’API non configurée. Consultez le guide avant d’enregistrer des quarts.',
+    'es':
+        'La dirección de la API no está configurada. Consulta la guía antes de registrar turnos.',
+  },
+  'The email or password is incorrect.': {
+    'en': 'The email or password is incorrect.',
+    'fr': 'Le courriel ou le mot de passe est incorrect.',
+    'es': 'El correo o la contraseña no son correctos.',
+  },
+  'Sign in to continue.': {
+    'en': 'Sign in to continue.',
+    'fr': 'Connectez-vous pour continuer.',
+    'es': 'Inicia sesión para continuar.',
+  },
+  'Your session expired. Sign in again.': {
+    'en': 'Your session expired. Sign in again.',
+    'fr': 'Votre session a expiré. Reconnectez-vous.',
+    'es': 'Tu sesión venció. Inicia sesión de nuevo.',
+  },
+  'The request could not be completed. Try again later.': {
+    'en': 'The request could not be completed. Try again later.',
+    'fr': 'La demande n’a pas pu être traitée. Réessayez plus tard.',
+    'es': 'No se pudo completar la solicitud. Inténtalo más tarde.',
+  },
+  'Your current password is incorrect or the new password does not meet the requirements.': {
+    'en':
+        'Your current password is incorrect or the new password does not meet the requirements.',
+    'fr':
+        'Le mot de passe actuel est incorrect ou le nouveau ne respecte pas les exigences.',
+    'es':
+        'La contraseña actual no es correcta o la nueva no cumple los requisitos.',
+  },
+  'Choose a password different from your current one.': {
+    'en': 'Choose a password different from your current one.',
+    'fr': 'Choisissez un mot de passe différent de l’actuel.',
+    'es': 'Elige una contraseña diferente a la actual.',
+  },
+  'This request overlaps another pending or approved absence.': {
+    'en': 'This request overlaps another pending or approved absence.',
+    'fr': 'Cette demande chevauche une autre absence en attente ou approuvée.',
+    'es': 'La solicitud se superpone con otra ausencia pendiente o aprobada.',
+  },
+  'Only pending requests can be withdrawn.': {
+    'en': 'Only pending requests can be withdrawn.',
+    'fr': 'Seules les demandes en attente peuvent être retirées.',
+    'es': 'Solo se pueden retirar solicitudes pendientes.',
+  },
+  'Review the selected dates.': {
+    'en': 'Review the selected dates.',
+    'fr': 'Vérifiez les dates sélectionnées.',
+    'es': 'Revisa las fechas seleccionadas.',
+  },
+  'The end date cannot be before the start date.': {
+    'en': 'The end date cannot be before the start date.',
+    'fr': 'La date de fin ne peut pas précéder la date de début.',
+    'es': 'La fecha final no puede ser anterior a la fecha inicial.',
+  },
+  'Vacation and other time off must start today or later.': {
+    'en': 'Vacation and other time off must start today or later.',
+    'fr':
+        'Les vacances et autres congés doivent commencer aujourd’hui ou plus tard.',
+    'es': 'Las vacaciones y otras ausencias deben comenzar hoy o en el futuro.',
+  },
+  'Review the start and end times.': {
+    'en': 'Review the start and end times.',
+    'fr': 'Vérifiez les heures de début et de fin.',
+    'es': 'Revisa las horas de inicio y fin.',
+  },
+  'A partial-day request must be for a single date.': {
+    'en': 'A partial-day request must be for a single date.',
+    'fr': 'Une demande partielle doit porter sur une seule date.',
+    'es': 'Una solicitud parcial debe corresponder a una sola fecha.',
+  },
+  'Choose one of your assigned active locations.': {
+    'en': 'Choose one of your assigned active locations.',
+    'fr': 'Choisissez l’un de vos établissements actifs attribués.',
+    'es': 'Selecciona una de tus sucursales activas asignadas.',
+  },
+  'Too many attempts. Wait a moment and try again.': {
+    'en': 'Too many attempts. Wait a moment and try again.',
+    'fr': 'Trop de tentatives. Attendez un moment puis réessayez.',
+    'es': 'Hubo demasiados intentos. Espera un momento y vuelve a probar.',
+  },
+  'Password updated.': {
+    'en': 'Password updated.',
+    'fr': 'Mot de passe mis à jour.',
+    'es': 'Contraseña actualizada.',
+  },
+  'Your account has no active work location. Contact your administrator.': {
+    'en':
+        'Your account has no active work location. Contact your administrator.',
+    'fr':
+        'Aucun établissement actif n’est attribué à votre compte. Contactez votre administrateur.',
+    'es':
+        'Tu cuenta no tiene una sucursal activa asignada. Contacta a tu administrador.',
+  },
+  'Request sent for review.': {
+    'en': 'Request sent for review.',
+    'fr': 'Demande envoyée pour examen.',
+    'es': 'Solicitud enviada para revisión.',
+  },
+  'Withdraw request': {
+    'en': 'Withdraw request',
+    'fr': 'Retirer la demande',
+    'es': 'Retirar solicitud',
+  },
+  'Do you want to withdraw this pending request?': {
+    'en': 'Do you want to withdraw this pending request?',
+    'fr': 'Voulez-vous retirer cette demande en attente?',
+    'es': '¿Quieres retirar esta solicitud pendiente?',
+  },
+  'Keep request': {
+    'en': 'Keep request',
+    'fr': 'Conserver la demande',
+    'es': 'Volver',
+  },
+  'Request withdrawn.': {
+    'en': 'Request withdrawn.',
+    'fr': 'Demande retirée.',
+    'es': 'Solicitud retirada.',
+  },
+  'The API address is not configured.': {
+    'en': 'The API address is not configured.',
+    'fr': 'L’adresse de l’API n’est pas configurée.',
+    'es': 'La dirección del API no está configurada.',
+  },
+  'Your work, in one place.': {
+    'en': 'Your work, in one place.',
+    'fr': 'Votre travail, au même endroit.',
+    'es': 'Tu trabajo, en un solo lugar.',
+  },
+  'Review your shifts and hours, and send time-off requests securely.': {
+    'en': 'Review your shifts and hours, and send time-off requests securely.',
+    'fr':
+        'Consultez vos quarts et vos heures, et envoyez vos demandes de congé en toute sécurité.',
+    'es':
+        'Consulta tus turnos, revisa tus horas y envía solicitudes de ausencia de forma segura.',
+  },
+  'Private and secure access': {
+    'en': 'Private and secure access',
+    'fr': 'Accès privé et sécurisé',
+    'es': 'Acceso personal y protegido',
+  },
+  'Welcome back': {
+    'en': 'Welcome back',
+    'fr': 'Bon retour',
+    'es': 'Bienvenido de nuevo',
+  },
+  'Sign in with the account provided by your company.': {
+    'en': 'Sign in with the account provided by your company.',
+    'fr': 'Connectez-vous avec le compte fourni par votre entreprise.',
+    'es': 'Inicia sesión con la cuenta que te proporcionó tu empresa.',
+  },
+  'Email address': {
+    'en': 'Email address',
+    'fr': 'Adresse courriel',
+    'es': 'Correo electrónico',
+  },
+  'Having trouble signing in? Contact your administrator to reset access.': {
+    'en':
+        'Having trouble signing in? Contact your administrator to reset access.',
+    'fr':
+        'Vous n’arrivez pas à vous connecter? Contactez votre administrateur pour réinitialiser votre accès.',
+    'es':
+        '¿No puedes entrar? Contacta a tu administrador para restablecer el acceso.',
+  },
+  'Create your personal password': {
+    'en': 'Create your personal password',
+    'fr': 'Créez votre mot de passe personnel',
+    'es': 'Crea tu contraseña personal',
+  },
+  'For your security, change the temporary password before continuing.': {
+    'en': 'For your security, change the temporary password before continuing.',
+    'fr':
+        'Pour votre sécurité, modifiez le mot de passe temporaire avant de continuer.',
+    'es': 'Por seguridad, cambia la contraseña temporal antes de continuar.',
+  },
+  'Change password': {
+    'en': 'Change password',
+    'fr': 'Modifier le mot de passe',
+    'es': 'Cambiar contraseña',
+  },
+  'Overview': {'en': 'Overview', 'fr': 'Aperçu', 'es': 'Resumen'},
+  'Calendar': {'en': 'Calendar', 'fr': 'Calendrier', 'es': 'Calendario'},
+  'My shifts': {'en': 'My shifts', 'fr': 'Mes quarts', 'es': 'Mis turnos'},
+  'Time off': {'en': 'Time off', 'fr': 'Congés', 'es': 'Ausencias'},
+  'Shifts': {'en': 'Shifts', 'fr': 'Quarts', 'es': 'Turnos'},
+  'Your personal work space': {
+    'en': 'Your personal work space',
+    'fr': 'Votre espace de travail personnel',
+    'es': 'Tu espacio personal de trabajo',
+  },
+  'Recorded shifts': {
+    'en': 'Recorded shifts',
+    'fr': 'Quarts enregistrés',
+    'es': 'Turnos registrados',
+  },
+  'Latest 100 records': {
+    'en': 'Latest 100 records',
+    'fr': '100 derniers enregistrements',
+    'es': 'Últimos 100 registros',
+  },
+  'Hours in this list': {
+    'en': 'Hours in this list',
+    'fr': 'Heures dans cette liste',
+    'es': 'Horas en la lista',
+  },
+  'Recorded hours': {
+    'en': 'Recorded hours',
+    'fr': 'Heures enregistrées',
+    'es': 'Horas registradas',
+  },
+  'Pending requests': {
+    'en': 'Pending requests',
+    'fr': 'Demandes en attente',
+    'es': 'Solicitudes pendientes',
+  },
+  'Awaiting review': {
+    'en': 'Awaiting review',
+    'fr': 'En attente d’examen',
+    'es': 'En revisión',
+  },
+  'Upcoming shifts': {
+    'en': 'Upcoming shifts',
+    'fr': 'Quarts à venir',
+    'es': 'Próximos turnos',
+  },
+  'Review upcoming scheduled shifts and public holidays.': {
+    'en': 'Review upcoming scheduled shifts and public holidays.',
+    'fr': 'Consultez les quarts planifiés et les jours fériés à venir.',
+    'es': 'Consulta tus turnos programados y los días festivos.',
+  },
+  'Open calendar': {
+    'en': 'Open calendar',
+    'fr': 'Ouvrir le calendrier',
+    'es': 'Abrir calendario',
+  },
+  'No upcoming shifts': {
+    'en': 'No upcoming shifts',
+    'fr': 'Aucun quart à venir',
+    'es': 'No hay próximos turnos',
+  },
+  'Scheduled shifts and holidays will appear here.': {
+    'en': 'Scheduled shifts and holidays will appear here.',
+    'fr': 'Les quarts planifiés et les jours fériés apparaîtront ici.',
+    'es': 'Los turnos y feriados aparecerán aquí cuando estén programados.',
+  },
+  'Your locations': {
+    'en': 'Your locations',
+    'fr': 'Vos établissements',
+    'es': 'Tus ubicaciones',
+  },
+  'Work locations assigned to your profile.': {
+    'en': 'Work locations assigned to your profile.',
+    'fr': 'Établissements attribués à votre profil.',
+    'es': 'Sucursales asociadas a tu perfil.',
+  },
+  'My calendar': {
+    'en': 'My calendar',
+    'fr': 'Mon calendrier',
+    'es': 'Mi calendario',
+  },
+  'Weekly schedules, special shifts, holidays and time off.': {
+    'en': 'Weekly schedules, special shifts, holidays and time off.',
+    'fr': 'Horaires hebdomadaires, quarts spéciaux, jours fériés et congés.',
+    'es': 'Horarios semanales, turnos especiales, feriados y ausencias.',
+  },
+  'Previous month': {
+    'en': 'Previous month',
+    'fr': 'Mois précédent',
+    'es': 'Mes anterior',
+  },
+  'Next month': {
+    'en': 'Next month',
+    'fr': 'Mois suivant',
+    'es': 'Mes siguiente',
+  },
+  'Scheduled events for this date.': {
+    'en': 'Scheduled events for this date.',
+    'fr': 'Événements prévus à cette date.',
+    'es': 'Eventos programados para esta fecha.',
+  },
+  'No events': {
+    'en': 'No events',
+    'fr': 'Aucun événement',
+    'es': 'Sin eventos',
+  },
+  'There are no shifts, holidays or time off on this date.': {
+    'en': 'There are no shifts, holidays or time off on this date.',
+    'fr': 'Aucun quart, jour férié ou congé à cette date.',
+    'es': 'No hay turnos, feriados ni ausencias en esta fecha.',
+  },
+  'Review your clock-ins, clock-outs and recorded hours.': {
+    'en': 'Review your clock-ins, clock-outs and recorded hours.',
+    'fr':
+        'Consultez vos heures d’arrivée, de départ et les heures enregistrées.',
+    'es': 'Consulta tus entradas, salidas y horas registradas.',
+  },
+  'No shifts recorded': {
+    'en': 'No shifts recorded',
+    'fr': 'Aucun quart enregistré',
+    'es': 'No hay turnos registrados',
+  },
+  'Your shifts will appear here after you clock in.': {
+    'en': 'Your shifts will appear here after you clock in.',
+    'fr': 'Vos quarts apparaîtront ici après votre pointage.',
+    'es': 'Tus turnos aparecerán aquí después de fichar.',
+  },
+  'Completed': {'en': 'Completed', 'fr': 'Terminé', 'es': 'Completado'},
+  'Still clocked in': {
+    'en': 'Still clocked in',
+    'fr': 'Toujours pointé',
+    'es': 'Turno abierto',
+  },
+  'Request time off and follow its status.': {
+    'en': 'Request time off and follow its status.',
+    'fr': 'Demandez un congé et suivez son statut.',
+    'es': 'Solicita vacaciones o una ausencia y consulta su estado.',
+  },
+  'New request': {
+    'en': 'New request',
+    'fr': 'Nouvelle demande',
+    'es': 'Nueva solicitud',
+  },
+  'For your privacy, do not include medical details in notes.': {
+    'en': 'For your privacy, do not include medical details in notes.',
+    'fr':
+        'Pour protéger votre vie privée, n’incluez pas de renseignements médicaux dans les notes.',
+    'es':
+        'Para proteger tu privacidad, no incluyas información médica en las notas.',
+  },
+  'No requests yet': {
+    'en': 'No requests yet',
+    'fr': 'Aucune demande pour le moment',
+    'es': 'No tienes solicitudes',
+  },
+  'Your requests will appear here.': {
+    'en': 'Your requests will appear here.',
+    'fr': 'Vos demandes apparaîtront ici.',
+    'es': 'Tus solicitudes aparecerán aquí.',
+  },
+  'Actions': {'en': 'Actions', 'fr': 'Actions', 'es': 'Acciones'},
+  'Reviewer note': {
+    'en': 'Reviewer note',
+    'fr': 'Note du responsable',
+    'es': 'Nota del revisor',
+  },
+  'Vacation': {'en': 'Vacation', 'fr': 'Vacances', 'es': 'Vacaciones'},
+  'Sick leave': {
+    'en': 'Sick leave',
+    'fr': 'Congé de maladie',
+    'es': 'Enfermedad',
+  },
+  'Other time off': {
+    'en': 'Other time off',
+    'fr': 'Autre congé',
+    'es': 'Otra ausencia',
+  },
+  'Approved': {'en': 'Approved', 'fr': 'Approuvée', 'es': 'Aprobada'},
+  'Declined': {'en': 'Declined', 'fr': 'Refusée', 'es': 'Rechazada'},
+  'Withdrawn': {'en': 'Withdrawn', 'fr': 'Retirée', 'es': 'Retirada'},
+  'Pending': {'en': 'Pending', 'fr': 'En attente', 'es': 'Pendiente'},
+  'Select date': {
+    'en': 'Select date',
+    'fr': 'Choisir une date',
+    'es': 'Seleccionar fecha',
+  },
+  'Choose time': {
+    'en': 'Choose time',
+    'fr': 'Choisir une heure',
+    'es': 'Elegir hora',
+  },
+  'Select the dates.': {
+    'en': 'Select the dates.',
+    'fr': 'Sélectionnez les dates.',
+    'es': 'Selecciona las fechas.',
+  },
+  'End date must be after start date.': {
+    'en': 'End date must be after start date.',
+    'fr': 'La date de fin doit être postérieure à la date de début.',
+    'es': 'La fecha final debe ser posterior.',
+  },
+  'A partial-day request must be for one day.': {
+    'en': 'A partial-day request must be for one day.',
+    'fr': 'Une demande partielle doit porter sur une seule journée.',
+    'es': 'Una solicitud parcial debe ser de un solo día.',
+  },
+  'Select start and end times.': {
+    'en': 'Select start and end times.',
+    'fr': 'Sélectionnez les heures de début et de fin.',
+    'es': 'Selecciona las horas de inicio y fin.',
+  },
+  'End time must be later.': {
+    'en': 'End time must be later.',
+    'fr': 'L’heure de fin doit être postérieure.',
+    'es': 'La hora de fin debe ser posterior.',
+  },
+  'Submit request': {
+    'en': 'Submit request',
+    'fr': 'Soumettre la demande',
+    'es': 'Enviar solicitud',
+  },
+  'Temporary password': {
+    'en': 'Temporary password',
+    'fr': 'Mot de passe temporaire',
+    'es': 'Contraseña temporal',
+  },
+  'New password (12+ characters)': {
+    'en': 'New password (12+ characters)',
+    'fr': 'Nouveau mot de passe (12 caractères ou plus)',
+    'es': 'Nueva contraseña (12+ caracteres)',
+  },
+  'Añadir sucursal': {
+    'en': 'Add location',
+    'fr': 'Ajouter un établissement',
+    'es': 'Añadir sucursal',
+  },
+  'Todos': {'en': 'All', 'fr': 'Tous', 'es': 'Todos'},
+  'Acciones del turno': {
+    'en': 'Shift actions',
+    'fr': 'Actions du quart',
+    'es': 'Acciones del turno',
+  },
+  'La dirección del API no está configurada. Define API_BASE_URL para iniciar el panel.': {
+    'en':
+        'The API address is not configured. Set API_BASE_URL to open the dashboard.',
+    'fr':
+        'L’adresse de l’API n’est pas configurée. Définissez API_BASE_URL pour ouvrir le tableau de bord.',
+    'es':
+        'La dirección del API no está configurada. Define API_BASE_URL para iniciar el panel.',
+  },
+  'Correo del empleado': {
+    'en': 'Employee email',
+    'fr': 'Courriel de l’employé',
+    'es': 'Correo del empleado',
+  },
+  'Se generará una contraseña temporal de un solo uso. El empleado tendrá que cambiarla al entrar.': {
+    'en':
+        'A one-time temporary password will be generated. The employee must change it at first sign-in.',
+    'fr':
+        'Un mot de passe temporaire à usage unique sera généré. L’employé devra le modifier à sa première connexion.',
+    'es':
+        'Se generará una contraseña temporal de un solo uso. El empleado tendrá que cambiarla al entrar.',
+  },
+  'Crear acceso': {
+    'en': 'Create access',
+    'fr': 'Créer l’accès',
+    'es': 'Crear acceso',
+  },
+  'Nota para el empleado (opcional)': {
+    'en': 'Note to employee (optional)',
+    'fr': 'Note à l’employé (facultatif)',
+    'es': 'Nota para el empleado (opcional)',
+  },
+  'Fecha contratación (YYYY-MM-DD)': {
+    'en': 'Hire date (YYYY-MM-DD)',
+    'fr': 'Date d’embauche (AAAA-MM-JJ)',
+    'es': 'Fecha contratación (YYYY-MM-DD)',
+  },
+  'Vigente desde (YYYY-MM-DD)': {
+    'en': 'Effective from (YYYY-MM-DD)',
+    'fr': 'En vigueur à partir du (AAAA-MM-JJ)',
+    'es': 'Vigente desde (YYYY-MM-DD)',
+  },
+  'Fecha de entrada': {
+    'en': 'Clock-in date',
+    'fr': 'Date d’arrivée',
+    'es': 'Fecha de entrada',
+  },
+  'Fecha de salida (opcional)': {
+    'en': 'Clock-out date (optional)',
+    'fr': 'Date de départ (facultative)',
+    'es': 'Fecha de salida (opcional)',
+  },
+  'Hora (HH:mm)': {
+    'en': 'Time (HH:mm)',
+    'fr': 'Heure (HH:mm)',
+    'es': 'Hora (HH:mm)',
+  },
+  'Zona horaria de la sucursal': {
+    'en': 'Location time zone',
+    'fr': 'Fuseau horaire de l’établissement',
+    'es': 'Zona horaria de la sucursal',
+  },
+  'Revisa las fechas y horas del turno.': {
+    'en': 'Check the shift dates and times.',
+    'fr': 'Vérifiez les dates et heures du quart.',
+    'es': 'Revisa las fechas y horas del turno.',
+  },
+  'El descanso no pagado se resta de las horas. Los turnos especiales se programan desde el menú del empleado.': {
+    'en':
+        'Unpaid breaks are deducted from hours. Schedule special shifts from the employee actions menu.',
+    'fr':
+        'Les pauses non rémunérées sont déduites des heures. Planifiez les quarts spéciaux dans le menu des actions de l’employé.',
+    'es':
+        'El descanso no pagado se resta de las horas. Los turnos especiales se programan desde el menú del empleado.',
+  },
+  'Importar': {'en': 'Import', 'fr': 'Importer', 'es': 'Importar'},
+  'Fecha (YYYY-MM-DD)': {
+    'en': 'Date (YYYY-MM-DD)',
+    'fr': 'Date (AAAA-MM-JJ)',
+    'es': 'Fecha (YYYY-MM-DD)',
+  },
+  'Descanso': {'en': 'Break', 'fr': 'Pause', 'es': 'Descanso'},
+  'Nota opcional': {
+    'en': 'Optional note',
+    'fr': 'Note facultative',
+    'es': 'Nota opcional',
+  },
+  'Crear empleado': {
+    'en': 'Create employee',
+    'fr': 'Créer un employé',
+    'es': 'Crear empleado',
+  },
+  'America/Toronto': {
+    'en': 'America/Toronto',
+    'fr': 'America/Toronto',
+    'es': 'America/Toronto',
+  },
+  'Jurisdicción de empleo': {
+    'en': 'Employment jurisdiction',
+    'fr': 'Juridiction du travail',
+    'es': 'Jurisdicción de empleo',
+  },
+  'Feriado de Pascua aplicable': {
+    'en': 'Applicable Easter holiday',
+    'fr': 'Jour férié de Pâques applicable',
+    'es': 'Feriado de Pascua aplicable',
+  },
+  'Entrada (ISO 8601 con offset)': {
+    'en': 'Clock-in (ISO 8601 with offset)',
+    'fr': 'Heure d’arrivée (ISO 8601 avec décalage)',
+    'es': 'Entrada (ISO 8601 con offset)',
+  },
+  'Salida; vacío para dejar turno abierto': {
+    'en': 'Clock-out; leave blank to keep shift open',
+    'fr': 'Heure de départ; laisser vide pour garder le quart ouvert',
+    'es': 'Salida; vacío para dejar turno abierto',
+  },
+  'Motivo obligatorio': {
+    'en': 'Reason required',
+    'fr': 'Motif obligatoire',
+    'es': 'Motivo obligatorio',
+  },
+  'Guardar corrección': {
+    'en': 'Save correction',
+    'fr': 'Enregistrer la correction',
+    'es': 'Guardar corrección',
+  },
+  'Retirar': {'en': 'Withdraw', 'fr': 'Retirer', 'es': 'Retirar'},
+  'Consulta tus turnos, revisa tus horas y envía solicitudes de ausencia de forma segura.': {
+    'en':
+        'Review your shifts and hours, and securely submit time-off requests.',
+    'fr':
+        'Consultez vos quarts et vos heures, et soumettez vos demandes de congé en toute sécurité.',
+    'es':
+        'Consulta tus turnos, revisa tus horas y envía solicitudes de ausencia de forma segura.',
+  },
+  '¿No puedes entrar? Contacta a tu administrador para restablecer el acceso.': {
+    'en':
+        'Having trouble signing in? Contact your administrator to restore access.',
+    'fr':
+        'Vous n’arrivez pas à vous connecter? Contactez votre administrateur pour rétablir l’accès.',
+    'es':
+        '¿No puedes entrar? Contacta a tu administrador para restablecer el acceso.',
+  },
+  'Resumen': {'en': 'Overview', 'fr': 'Aperçu', 'es': 'Resumen'},
+  'Calendario': {'en': 'Calendar', 'fr': 'Calendrier', 'es': 'Calendario'},
+  'Mis turnos': {'en': 'My shifts', 'fr': 'Mes quarts', 'es': 'Mis turnos'},
+  'Confirma la elegibilidad y los acuerdos requeridos por la jurisdicción.': {
+    'en': 'Confirm eligibility and agreements required by the jurisdiction.',
+    'fr':
+        'Confirmez l’admissibilité et les ententes exigées par la juridiction.',
+    'es':
+        'Confirma la elegibilidad y los acuerdos requeridos por la jurisdicción.',
+  },
+  'Faltan períodos de nómina históricos para cubrir toda la ventana legal.': {
+    'en':
+        'Historical payroll periods are missing for the full statutory lookback.',
+    'fr':
+        'Il manque des périodes de paie pour couvrir toute la période de référence légale.',
+    'es':
+        'Faltan períodos de nómina históricos para cubrir toda la ventana legal.',
+  },
+  'No hay datos suficientes para calcular el pago legal del feriado.': {
+    'en': 'There is not enough data to calculate statutory holiday pay.',
+    'fr':
+        'Les données sont insuffisantes pour calculer l’indemnité légale de jour férié.',
+    'es': 'No hay datos suficientes para calcular el pago legal del feriado.',
+  },
+  'Selecciona y documenta el pago en efectivo o el día sustituto permitido.': {
+    'en': 'Select and document the permitted cash or substitute-day option.',
+    'fr':
+        'Choisissez et consignez l’option permise : prime en argent ou congé compensatoire.',
+    'es':
+        'Selecciona y documenta el pago en efectivo o el día sustituto permitido.',
+  },
+  'La opción de pago por trabajar el feriado no se ha seleccionado.': {
+    'en': 'The holiday-work payment option has not been selected.',
+    'fr':
+        'L’option de rémunération pour le travail un jour férié n’a pas été choisie.',
+    'es': 'La opción de pago por trabajar el feriado no se ha seleccionado.',
+  },
+  'Confirma el acuerdo requerido para el día sustituto pagado.': {
+    'en': 'Confirm the agreement required for the paid substitute day.',
+    'fr': 'Confirmez l’entente requise pour le congé compensatoire payé.',
+    'es': 'Confirma el acuerdo requerido para el día sustituto pagado.',
+  },
+  'Verifica si el salario anual ya incluye el pago del feriado.': {
+    'en': 'Verify whether annual salary already includes holiday pay.',
+    'fr':
+        'Vérifiez si le salaire annuel comprend déjà l’indemnité de jour férié.',
+    'es': 'Verifica si el salario anual ya incluye el pago del feriado.',
+  },
+  'El tiempo entre entrada y salida no descuenta descansos no pagados.': {
+    'en': 'Clock-in to clock-out elapsed time does not deduct unpaid breaks.',
+    'fr':
+        'Le temps entre l’arrivée et le départ ne déduit pas les pauses non rémunérées.',
+    'es': 'El tiempo entre entrada y salida no descuenta descansos no pagados.',
+  },
+  'Turno': {'en': 'Shift', 'fr': 'Quart', 'es': 'Turno'},
+  'Feriado': {'en': 'Holiday', 'fr': 'Jour férié', 'es': 'Feriado'},
+  'Ausencia': {'en': 'Time off', 'fr': 'Congé', 'es': 'Ausencia'},
+  'verificar feriado': {
+    'en': 'verify holiday',
+    'fr': 'jour férié à vérifier',
+    'es': 'verificar feriado',
+  },
+  'Adicional bruto estimado': {
+    'en': 'Estimated gross add-on',
+    'fr': 'Supplément brut estimé',
+    'es': 'Adicional bruto estimado',
+  },
+  'Registrado': {'en': 'Recorded', 'fr': 'Enregistré', 'es': 'Registrado'},
+  'Turno especial': {
+    'en': 'Special shift',
+    'fr': 'Quart spécial',
+    'es': 'Turno especial',
+  },
+  'Programado': {'en': 'Scheduled', 'fr': 'Planifié', 'es': 'Programado'},
+  'En curso': {'en': 'In progress', 'fr': 'En cours', 'es': 'En curso'},
+  'Este turno coincide con una ausencia aprobada. Contacta a tu manager para confirmar.': {
+    'en':
+        'This shift overlaps approved time off. Contact your manager to confirm.',
+    'fr':
+        'Ce quart chevauche un congé approuvé. Contactez votre gestionnaire pour confirmer.',
+    'es':
+        'Este turno coincide con una ausencia aprobada. Contacta a tu manager para confirmar.',
+  },
+  'Día sustituto estimado pendiente.': {
+    'en': 'Estimated substitute paid day is outstanding.',
+    'fr': 'Un congé compensatoire payé estimé reste à planifier.',
+    'es': 'Día sustituto estimado pendiente.',
+  },
+  'Estimación preliminar · requiere revisión:': {
+    'en': 'Preliminary estimate · review required:',
+    'fr': 'Estimation préliminaire · vérification requise :',
+    'es': 'Estimación preliminar · requiere revisión:',
+  },
+  'Para proteger tu privacidad, no incluyas información médica en las notas.': {
+    'en': 'For your privacy, do not include medical details in notes.',
+    'fr':
+        'Pour protéger votre vie privée, n’incluez pas de renseignements médicaux dans les notes.',
+    'es':
+        'Para proteger tu privacidad, no incluyas información médica en las notas.',
+  },
+  'Aquí tienes un resumen claro de tu actividad y tus solicitudes.': {
+    'en': 'Here is a clear overview of your activity and requests.',
+    'fr': 'Voici un aperçu clair de votre activité et de vos demandes.',
+    'es': 'Aquí tienes un resumen claro de tu actividad y tus solicitudes.',
+  },
+  'Solicitar ausencia': {
+    'en': 'Request time off',
+    'fr': 'Demander un congé',
+    'es': 'Solicitar ausencia',
+  },
+  'Ingresa la contraseña temporal.': {
+    'en': 'Enter your temporary password.',
+    'fr': 'Saisissez votre mot de passe temporaire.',
+    'es': 'Ingresa la contraseña temporal.',
+  },
+  'Usa al menos 12 caracteres.': {
+    'en': 'Use at least 12 characters.',
+    'fr': 'Utilisez au moins 12 caractères.',
+    'es': 'Usa al menos 12 caracteres.',
+  },
+  'Las contraseñas no coinciden.': {
+    'en': 'Passwords do not match.',
+    'fr': 'Les mots de passe ne correspondent pas.',
+    'es': 'Las contraseñas no coinciden.',
+  },
+  'Confirmar nueva contraseña': {
+    'en': 'Confirm new password',
+    'fr': 'Confirmer le nouveau mot de passe',
+    'es': 'Confirmar nueva contraseña',
+  },
+  'Tipo de ausencia': {
+    'en': 'Time-off type',
+    'fr': 'Type de congé',
+    'es': 'Tipo de ausencia',
+  },
+  'Sucursal para revisión': {
+    'en': 'Location for review',
+    'fr': 'Établissement responsable de l’approbation',
+    'es': 'Sucursal para revisión',
+  },
+  'Solo parte del día': {
+    'en': 'Part of a day',
+    'fr': 'Une partie de la journée',
+    'es': 'Solo parte del día',
+  },
+  'Para una sola fecha': {
+    'en': 'For one date',
+    'fr': 'Pour une seule date',
+    'es': 'Para una sola fecha',
+  },
+  'No incluyas información médica.': {
+    'en': 'Do not include medical details.',
+    'fr': 'N’incluez pas de renseignements médicaux.',
+    'es': 'No incluyas información médica.',
+  },
+  'Pega datos de períodos de nómina. Formato CSV: inicio,fin,salario_regular_sin_horas_extra,pago_vacaciones,días_pagados. Ejemplo: 2026-10-05,2026-10-18,1600,64,10. No incluyas comisiones ni horas extra en salario regular.': {
+    'en':
+        'Paste payroll periods as CSV: start,end,regular_wages_excluding_overtime,vacation_pay,paid_days. Example: 2026-10-05,2026-10-18,1600,64,10. Exclude commissions and overtime from regular wages.',
+    'fr':
+        'Collez les périodes de paie au format CSV : début,fin,salaire régulier sans heures supplémentaires,indemnité de vacances,jours payés. Exemple : 2026-10-05,2026-10-18,1600,64,10. Excluez les commissions et les heures supplémentaires du salaire régulier.',
+    'es':
+        'Pega datos de períodos de nómina. Formato CSV: inicio,fin,salario_regular_sin_horas_extra,pago_vacaciones,días_pagados. Ejemplo: 2026-10-05,2026-10-18,1600,64,10. No incluyas comisiones ni horas extra en salario regular.',
+  },
+  'Shift': {'en': 'Shift', 'fr': 'Quart', 'es': 'Turno'},
+  'That code could not be verified. Check it and try again.': {
+    'en': 'That code could not be verified. Check it and try again.',
+    'fr': 'Ce code n’a pas pu être vérifié. Vérifiez-le et réessayez.',
+    'es': 'No se pudo verificar ese código. Revísalo e inténtalo de nuevo.',
+  },
+  'You must be at an assigned work location to record attendance.': {
+    'en': 'You must be at an assigned work location to record attendance.',
+    'fr':
+        'Vous devez être à un établissement qui vous est attribué pour pointer.',
+    'es': 'Debes estar en una sucursal asignada para registrar asistencia.',
+  },
+  'You must clock out at the same work location where your shift started.': {
+    'en':
+        'You must clock out at the same work location where your shift started.',
+    'fr':
+        'Vous devez pointer votre départ au même établissement que celui du début du quart.',
+    'es':
+        'Debes registrar la salida en la misma sucursal donde comenzó el turno.',
+  },
+  'Your location is not accurate enough. Move near a window and try again.': {
+    'en':
+        'Your location is not accurate enough. Move near a window and try again.',
+    'fr':
+        'Votre position n’est pas assez précise. Approchez-vous d’une fenêtre et réessayez.',
+    'es':
+        'Tu ubicación no es suficientemente precisa. Acércate a una ventana e inténtalo de nuevo.',
+  },
+  'You must be at the work location to record attendance.': {
+    'en': 'You must be at the work location to record attendance.',
+    'fr': 'Vous devez être à votre lieu de travail pour pointer.',
+    'es': 'Debes estar en la ubicación de trabajo para registrar asistencia.',
+  },
+  'Turn on location services on this device to clock in or out.': {
+    'en': 'Turn on location services on this device to clock in or out.',
+    'fr':
+        'Activez les services de localisation pour pointer votre arrivée ou votre départ.',
+    'es':
+        'Activa los servicios de ubicación en este dispositivo para registrar entrada o salida.',
+  },
+  'Location permission is required to clock in or out.': {
+    'en': 'Location permission is required to clock in or out.',
+    'fr': 'L’autorisation de localisation est requise pour pointer.',
+    'es': 'Se necesita permiso de ubicación para registrar entrada o salida.',
+  },
+  'Location permission is blocked. Enable it in this device’s settings.': {
+    'en':
+        'Location permission is blocked. Enable it in this device’s settings.',
+    'fr':
+        'L’autorisation de localisation est bloquée. Activez-la dans les réglages de cet appareil.',
+    'es':
+        'El permiso de ubicación está bloqueado. Actívalo en la configuración del dispositivo.',
+  },
+  'Could not determine your location. Check the device signal and try again.': {
+    'en':
+        'Could not determine your location. Check the device signal and try again.',
+    'fr':
+        'Impossible de déterminer votre position. Vérifiez le signal de l’appareil et réessayez.',
+    'es':
+        'No se pudo determinar tu ubicación. Revisa la señal del dispositivo e inténtalo de nuevo.',
+  },
+  'No tax deductions estimated': {
+    'en': 'No tax deductions estimated',
+    'fr': 'Aucune déduction fiscale estimée',
+    'es': 'Sin estimación de deducciones',
+  },
+  'Nota (opcional)': {
+    'en': 'Note (optional)',
+    'fr': 'Note (facultative)',
+    'es': 'Nota (opcional)',
+  },
+  'Shift recorded': {
+    'en': 'Shift recorded',
+    'fr': 'Quart enregistré',
+    'es': 'Turno registrado',
+  },
+  'Regular hours': {
+    'en': 'Regular hours',
+    'fr': 'Heures régulières',
+    'es': 'Horas regulares',
+  },
+  'Geofence: radius': {
+    'en': 'Geofence: radius',
+    'fr': 'Géorepérage : rayon',
+    'es': 'Geocerca: radio',
+  },
+  'Portal': {'en': 'Portal', 'fr': 'Portail', 'es': 'Portal'},
+  'Enter your 6-digit employee code.': {
+    'en': 'Enter your 6-digit employee code.',
+    'fr': 'Saisissez votre code d’employé à 6 chiffres.',
+    'es': 'Ingresa tu código de empleado de 6 dígitos.',
+  },
+  'Your employee profile is not assigned to an active work location.': {
+    'en': 'Your employee profile is not assigned to an active work location.',
+    'fr': 'Votre profil d’employé n’est attribué à aucun établissement actif.',
+    'es': 'Tu perfil no tiene asignada una ubicación de trabajo activa.',
+  },
+  'Attendance can only be recorded on the company network.': {
+    'en': 'Attendance can only be recorded on the company network.',
+    'fr': 'Le pointage est permis uniquement sur le réseau de l’entreprise.',
+    'es': 'La asistencia solo se puede registrar en la red de la empresa.',
+  },
+  'Too many attempts from this device. Please wait a few minutes and try again.': {
+    'en':
+        'Too many attempts from this device. Please wait a few minutes and try again.',
+    'fr':
+        'Trop de tentatives depuis cet appareil. Attendez quelques minutes puis réessayez.',
+    'es':
+        'Demasiados intentos desde este dispositivo. Espera unos minutos e inténtalo de nuevo.',
+  },
+  'The employee was not found.': {
+    'en': 'The employee was not found.',
+    'fr': 'Employé introuvable.',
+    'es': 'No se encontró al empleado.',
+  },
+  'Clock-in recorded for ': {
+    'en': 'Clock-in recorded for ',
+    'fr': 'Arrivée enregistrée pour ',
+    'es': 'Entrada registrada para ',
+  },
+  'Clock-out recorded for ': {
+    'en': 'Clock-out recorded for ',
+    'fr': 'Départ enregistré pour ',
+    'es': 'Salida registrada para ',
+  },
+  'Confirm jurisdiction-specific eligibility and required agreements.': {
+    'en': 'Confirm jurisdiction-specific eligibility and required agreements.',
+    'fr':
+        'Confirmez l’admissibilité et les ententes exigées par la juridiction.',
+    'es':
+        'Confirma la elegibilidad y los acuerdos requeridos por la jurisdicción.',
+  },
+  'Historical payroll is incomplete for the statutory lookback period.': {
+    'en': 'Historical payroll is incomplete for the statutory lookback period.',
+    'fr':
+        'L’historique de paie est incomplet pour la période de référence légale.',
+    'es':
+        'Faltan períodos de nómina históricos para cubrir toda la ventana legal.',
+  },
+  'Select and document the legally permitted cash or substitute-day option.': {
+    'en':
+        'Select and document the legally permitted cash or substitute-day option.',
+    'fr':
+        'Choisissez et consignez l’option permise : prime en argent ou congé compensatoire.',
+    'es':
+        'Selecciona y documenta el pago en efectivo o el día sustituto permitido.',
+  },
+  'Confirm the agreement required for the substitute paid day.': {
+    'en': 'Confirm the agreement required for the substitute paid day.',
+    'fr': 'Confirmez l’entente requise pour le congé compensatoire payé.',
+    'es': 'Confirma el acuerdo requerido para el día sustituto pagado.',
+  },
+  'Clock-in/out elapsed time does not subtract unpaid breaks.': {
+    'en': 'Clock-in/out elapsed time does not subtract unpaid breaks.',
+    'fr':
+        'Le temps entre l’arrivée et le départ ne déduit pas les pauses non rémunérées.',
+    'es': 'El tiempo entre entrada y salida no descuenta descansos no pagados.',
+  },
+  'Holiday shift': {
+    'en': 'Holiday shift',
+    'fr': 'Quart un jour férié',
+    'es': 'Turno en feriado',
+  },
+};
+
+String translateUiText(String text, Locale locale) {
+  final language = const ['en', 'fr', 'es'].contains(locale.languageCode)
+      ? locale.languageCode
+      : 'en';
+  final entry = _translations[text] ?? _translations[text.trimRight()];
+  if (entry != null) {
+    final trailing = text.substring(text.trimRight().length);
+    return '${entry[language] ?? text.trimRight()}$trailing';
+  }
+  for (final candidate in _translations.values) {
+    if (candidate['en'] == text ||
+        candidate['fr'] == text ||
+        candidate['es'] == text) {
+      return candidate[language] ?? text;
+    }
+  }
+  return _translateTemplate(text, language);
+}
+
+String _translateTemplate(String text, String language) {
+  final geofence = RegExp(
+    r'^Geocerca: radio de (.+) m · precisión máxima de (.+) m$',
+  ).firstMatch(text);
+  if (geofence != null) {
+    return switch (language) {
+      'fr' =>
+        'Géorepérage : rayon de ${geofence.group(1)} m · précision maximale de ${geofence.group(2)} m',
+      'en' =>
+        'Geofence: ${geofence.group(1)} m radius · maximum accuracy ${geofence.group(2)} m',
+      _ => text,
+    };
+  }
+  final weeklyHours = RegExp(
+    r'^Horas en el horario: (.+) h/semana\.(.*)$',
+  ).firstMatch(text);
+  if (weeklyHours != null) {
+    return switch (language) {
+      'fr' =>
+        'Heures prévues : ${weeklyHours.group(1)} h/semaine.${weeklyHours.group(2)!.isEmpty ? '' : ' La rémunération est brute; aucune déduction ni aucun salaire net ne sont estimés.'}',
+      'en' =>
+        'Scheduled hours: ${weeklyHours.group(1)} hrs/week.${weeklyHours.group(2)!.isEmpty ? '' : ' Pay is gross; taxes and take-home pay are not estimated.'}',
+      _ => text,
+    };
+  }
+  final payHistoryImport = RegExp(
+    r'^(\d+) períodos de nómina registrados\.$',
+  ).firstMatch(text);
+  if (payHistoryImport != null) {
+    return switch (language) {
+      'fr' => '${payHistoryImport.group(1)} périodes de paie enregistrées.',
+      'en' => '${payHistoryImport.group(1)} payroll periods recorded.',
+      _ => text,
+    };
+  }
+  final firstName = RegExp(r'^Hello, (.+)$').firstMatch(text);
+  if (firstName != null) {
+    return switch (language) {
+      'fr' => 'Bonjour, ${firstName.group(1)}',
+      'es' => 'Hola, ${firstName.group(1)}',
+      _ => text,
+    };
+  }
+  if (text.startsWith('Hola, ')) {
+    final name = text.substring('Hola, '.length);
+    return switch (language) {
+      'fr' => 'Bonjour, $name',
+      'en' => 'Hello, $name',
+      _ => text,
+    };
+  }
+  if (text.startsWith('Hello, ')) {
+    final name = text.substring('Hello, '.length);
+    return switch (language) {
+      'fr' => 'Bonjour, $name',
+      'es' => 'Hola, $name',
+      _ => text,
+    };
+  }
+  if (text.startsWith('Empleado · ')) {
+    return text.replaceFirst('Empleado · ', switch (language) {
+      'fr' => 'Employé · ',
+      'en' => 'Employee · ',
+      _ => 'Empleado · ',
+    });
+  }
+  final pinReset = RegExp(
+    r'^El código actual de (.+) dejará de funcionar\. ¿Quieres generar uno nuevo\?$',
+  ).firstMatch(text);
+  if (pinReset != null) {
+    return switch (language) {
+      'fr' =>
+        'Le code actuel de ${pinReset.group(1)} cessera de fonctionner. Voulez-vous en générer un nouveau?',
+      'en' =>
+        'The current code for ${pinReset.group(1)} will stop working. Do you want to generate a new one?',
+      _ => text,
+    };
+  }
+  final portalReset = RegExp(
+    r'^La contraseña actual de (.+) dejará de funcionar y sus sesiones abiertas se cerrarán\.$',
+  ).firstMatch(text);
+  if (portalReset != null) {
+    return switch (language) {
+      'fr' =>
+        'Le mot de passe actuel de ${portalReset.group(1)} cessera de fonctionner et ses sessions actives seront fermées.',
+      'en' =>
+        'The current password for ${portalReset.group(1)} will stop working and their active sessions will be signed out.',
+      _ => text,
+    };
+  }
+  final adjustmentAuthor = RegExp(r'^Por (.+) · (.+)$').firstMatch(text);
+  if (adjustmentAuthor != null) {
+    return switch (language) {
+      'fr' => 'Par ${adjustmentAuthor.group(1)} · ${adjustmentAuthor.group(2)}',
+      'en' => 'By ${adjustmentAuthor.group(1)} · ${adjustmentAuthor.group(2)}',
+      _ => text,
+    };
+  }
+  final shiftEditor = RegExp(r'^Turnos especiales · (.+)$').firstMatch(text);
+  if (shiftEditor != null) {
+    return switch (language) {
+      'fr' => 'Quarts spéciaux · ${shiftEditor.group(1)}',
+      'en' => 'Special shifts · ${shiftEditor.group(1)}',
+      _ => text,
+    };
+  }
+  final roleSuffix = RegExp(
+    r'^(.+) · (Administrador|Manager)$',
+  ).firstMatch(text);
+  if (roleSuffix != null) {
+    final role = roleSuffix.group(2) == 'Administrador'
+        ? switch (language) {
+            'fr' => 'Administrateur',
+            'en' => 'Administrator',
+            _ => 'Administrador',
+          }
+        : switch (language) {
+            'fr' => 'Gestionnaire',
+            'en' => 'Manager',
+            _ => 'Manager',
+          };
+    return '${roleSuffix.group(1)} · $role';
+  }
+  final radius = RegExp(
+    r'^Radio (.+) m · precisión máx\. (.+) m · (.+)$',
+  ).firstMatch(text);
+  if (radius != null) {
+    return switch (language) {
+      'fr' =>
+        'Rayon ${radius.group(1)} m · précision max. ${radius.group(2)} m · ${radius.group(3)}',
+      'en' =>
+        'Radius ${radius.group(1)} m · max accuracy ${radius.group(2)} m · ${radius.group(3)}',
+      _ => text,
+    };
+  }
+  final recorded = RegExp(
+    r'^(Clock-in recorded|Clock-out recorded) for (.+?)(?: at (.+))?\.$',
+  ).firstMatch(text);
+  if (recorded != null) {
+    final action = recorded.group(1) == 'Clock-in recorded'
+        ? switch (language) {
+            'fr' => 'Arrivée enregistrée',
+            'es' => 'Entrada registrada',
+            _ => 'Clock-in recorded',
+          }
+        : switch (language) {
+            'fr' => 'Départ enregistré',
+            'es' => 'Salida registrada',
+            _ => 'Clock-out recorded',
+          };
+    final location = recorded.group(3);
+    return switch (language) {
+      'fr' =>
+        '$action pour ${recorded.group(2)}${location == null ? '' : ' à $location'}.',
+      'es' =>
+        '$action para ${recorded.group(2)}${location == null ? '' : ' en $location'}.',
+      _ =>
+        '$action for ${recorded.group(2)}${location == null ? '' : ' at $location'}.',
+    };
+  }
+  if (text.startsWith('Radio ')) return text;
+  return text;
+}
+
+class LocalizedText extends Text {
+  const LocalizedText(
+    super.data, {
+    super.key,
+    super.style,
+    super.strutStyle,
+    super.textAlign,
+    super.textDirection,
+    super.locale,
+    super.softWrap,
+    super.overflow,
+    super.textScaler,
+    super.maxLines,
+    super.semanticsLabel,
+    super.semanticsIdentifier,
+    super.textWidthBasis,
+    super.textHeightBehavior,
+    super.selectionColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final translated = translateUiText(
+      data ?? '',
+      Localizations.localeOf(context),
+    );
+    if (translated == data) return super.build(context);
+    return Text(
+      translated,
+      key: key,
+      style: style,
+      strutStyle: strutStyle,
+      textAlign: textAlign,
+      textDirection: textDirection,
+      locale: locale,
+      softWrap: softWrap,
+      overflow: overflow,
+      textScaler: textScaler,
+      maxLines: maxLines,
+      semanticsLabel: semanticsLabel,
+      semanticsIdentifier: semanticsIdentifier,
+      textWidthBasis: textWidthBasis,
+      textHeightBehavior: textHeightBehavior,
+      selectionColor: selectionColor,
+    );
+  }
+}
