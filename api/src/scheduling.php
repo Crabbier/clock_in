@@ -5,8 +5,10 @@ declare(strict_types=1);
 function handle_scheduling_admin_request(string $path, string $method): ?array
 {
     if (preg_match('#^/admin/employees/(\d+)/employment$#', $path, $matches) === 1) {
-        require_admin_role(authenticated_admin_user(), 'admin');
+        $admin = authenticated_admin_user();
+        require_admin_role($admin, 'admin');
         $employeeId = (int) $matches[1];
+        assert_employee_access($admin, $employeeId);
         if ($method === 'GET') {
             return ['status' => 200, 'body' => get_employee_employment($employeeId)];
         }
@@ -23,8 +25,10 @@ function handle_scheduling_admin_request(string $path, string $method): ?array
     }
 
     if (preg_match('#^/admin/employees/(\d+)/pay-history$#', $path, $matches) === 1) {
-        require_admin_role(authenticated_admin_user(), 'admin');
+        $admin = authenticated_admin_user();
+        require_admin_role($admin, 'admin');
         $employeeId = (int) $matches[1];
+        assert_employee_access($admin, $employeeId);
         if ($method === 'GET') {
             return ['status' => 200, 'body' => ['records' => list_employee_pay_history($employeeId)]];
         }

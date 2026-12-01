@@ -6,6 +6,408 @@ const Map<String, Map<String, String>> _translations = {
     'fr': 'Administration',
     'es': 'Panel de administración',
   },
+  'Developer console': {
+    'en': 'Developer console',
+    'fr': 'Console développeur',
+    'es': 'Panel de desarrollador',
+  },
+  'Internal access only': {
+    'en': 'Internal access only',
+    'fr': 'Accès interne uniquement',
+    'es': 'Acceso interno únicamente',
+  },
+  'Sign in with a developer account. Customer accounts cannot access this console.': {
+    'en':
+        'Sign in with a developer account. Customer accounts cannot access this console.',
+    'fr':
+        'Connectez-vous avec un compte développeur. Les comptes clients ne peuvent pas accéder à cette console.',
+    'es':
+        'Inicia sesión con una cuenta de desarrollador. Las cuentas de clientes no pueden acceder a este panel.',
+  },
+  'Customers': {'en': 'Customers', 'fr': 'Clients', 'es': 'Clientes'},
+  'More options': {
+    'en': 'More options',
+    'fr': 'Plus d’options',
+    'es': 'Más opciones',
+  },
+  'Plans': {'en': 'Plans', 'fr': 'Forfaits', 'es': 'Planes'},
+  'Manage organizations, Owners, subscription plans, and manual billing dates.': {
+    'en':
+        'Manage organizations, Owners, subscription plans, and manual billing dates.',
+    'fr':
+        'Gérez les organisations, les propriétaires, les forfaits et les dates de facturation manuelle.',
+    'es':
+        'Administra organizaciones, Owners, planes y fechas de cobro manuales.',
+  },
+  'Add organization': {
+    'en': 'Add organization',
+    'fr': 'Ajouter une organisation',
+    'es': 'Añadir organización',
+  },
+  'Organizations': {
+    'en': 'Organizations',
+    'fr': 'Organisations',
+    'es': 'Organizaciones',
+  },
+  'Active subscriptions': {
+    'en': 'Active subscriptions',
+    'fr': 'Abonnements actifs',
+    'es': 'Suscripciones activas',
+  },
+  'Due in 30 days': {
+    'en': 'Due in 30 days',
+    'fr': 'Échéance dans 30 jours',
+    'es': 'Vencen en 30 días',
+  },
+  'Organization created and Owner invitation email sent.': {
+    'en': 'Organization created and Owner invitation email sent.',
+    'fr': 'Organisation créée et invitation envoyée au propriétaire.',
+    'es': 'Organización creada y se envió la invitación al Owner.',
+  },
+  'Organization created, but the hosting mail service did not accept the invitation. Use Resend invitation to try again.': {
+    'en':
+        'Organization created, but the hosting mail service did not accept the invitation. Use Resend invitation to try again.',
+    'fr':
+        'Organisation créée, mais le service de courriel de l’hébergement a refusé l’invitation. Réessayez avec Renvoyer l’invitation.',
+    'es':
+        'La organización se creó, pero el servicio de correo del hosting no aceptó la invitación. Usa Reenviar invitación para intentarlo otra vez.',
+  },
+  'Subscription updated.': {
+    'en': 'Subscription updated.',
+    'fr': 'Abonnement mis à jour.',
+    'es': 'Suscripción actualizada.',
+  },
+  'Owner invitation email sent.': {
+    'en': 'Owner invitation email sent.',
+    'fr': 'Invitation envoyée au propriétaire.',
+    'es': 'Se envió la invitación al Owner.',
+  },
+  'The hosting mail service did not accept the invitation.': {
+    'en': 'The hosting mail service did not accept the invitation.',
+    'fr': 'Le service de courriel de l’hébergement a refusé l’invitation.',
+    'es': 'El servicio de correo del hosting no aceptó la invitación.',
+  },
+  'Plan created.': {
+    'en': 'Plan created.',
+    'fr': 'Forfait créé.',
+    'es': 'Plan creado.',
+  },
+  'Plan updated.': {
+    'en': 'Plan updated.',
+    'fr': 'Forfait mis à jour.',
+    'es': 'Plan actualizado.',
+  },
+  'Create a plan before onboarding a customer.': {
+    'en': 'Create a plan before onboarding a customer.',
+    'fr': 'Créez un forfait avant d’inscrire un client.',
+    'es': 'Crea un plan antes de registrar un cliente.',
+  },
+  'No organizations yet': {
+    'en': 'No organizations yet',
+    'fr': 'Aucune organisation pour le moment',
+    'es': 'Aún no hay organizaciones',
+  },
+  'Add an organization to start onboarding customers.': {
+    'en': 'Add an organization to start onboarding customers.',
+    'fr': 'Ajoutez une organisation pour commencer l’inscription des clients.',
+    'es': 'Añade una organización para comenzar a registrar clientes.',
+  },
+  'No plans yet': {
+    'en': 'No plans yet',
+    'fr': 'Aucun forfait pour le moment',
+    'es': 'Aún no hay planes',
+  },
+  'Add plans and define the location, active-employee, and monthly price limits.': {
+    'en':
+        'Add plans and define the location, active-employee, and monthly price limits.',
+    'fr':
+        'Ajoutez des forfaits et définissez les limites d’établissements, d’employés actifs et le prix mensuel.',
+    'es':
+        'Añade planes y define límites de sucursales, empleados activos y precio mensual.',
+  },
+  'Add plan': {
+    'en': 'Add plan',
+    'fr': 'Ajouter un forfait',
+    'es': 'Añadir plan',
+  },
+  'Plan created': {
+    'en': 'Plan created',
+    'fr': 'Forfait créé',
+    'es': 'Plan creado',
+  },
+  'Plan updated': {
+    'en': 'Plan updated',
+    'fr': 'Forfait mis à jour',
+    'es': 'Plan actualizado',
+  },
+  'Edit plan': {
+    'en': 'Edit plan',
+    'fr': 'Modifier le forfait',
+    'es': 'Editar plan',
+  },
+  'Plan code': {
+    'en': 'Plan code',
+    'fr': 'Code du forfait',
+    'es': 'Código del plan',
+  },
+  'Lowercase identifier; cannot be changed later.': {
+    'en': 'Lowercase identifier; cannot be changed later.',
+    'fr': 'Identifiant en minuscules; il ne pourra pas être modifié.',
+    'es': 'Identificador en minúsculas; no se podrá cambiar después.',
+  },
+  'Use 2-64 lowercase letters, numbers, or hyphens.': {
+    'en': 'Use 2-64 lowercase letters, numbers, or hyphens.',
+    'fr': 'Utilisez 2 à 64 lettres minuscules, chiffres ou traits d’union.',
+    'es': 'Usa de 2 a 64 letras minúsculas, números o guiones.',
+  },
+  'Plan name': {
+    'en': 'Plan name',
+    'fr': 'Nom du forfait',
+    'es': 'Nombre del plan',
+  },
+  'Maximum locations': {
+    'en': 'Maximum locations',
+    'fr': 'Nombre maximal d’établissements',
+    'es': 'Máximo de sucursales',
+  },
+  'Maximum active employees': {
+    'en': 'Maximum active employees',
+    'fr': 'Nombre maximal d’employés actifs',
+    'es': 'Máximo de empleados activos',
+  },
+  'Leave empty for unlimited.': {
+    'en': 'Leave empty for unlimited.',
+    'fr': 'Laissez vide pour une limite illimitée.',
+    'es': 'Déjalo vacío para que sea ilimitado.',
+  },
+  'Monthly price': {
+    'en': 'Monthly price',
+    'fr': 'Prix mensuel',
+    'es': 'Precio mensual',
+  },
+  'Price not set': {
+    'en': 'Price not set',
+    'fr': 'Prix non défini',
+    'es': 'Precio sin definir',
+  },
+  'Currency': {'en': 'Currency', 'fr': 'Devise', 'es': 'Moneda'},
+  'Use a 3-letter currency code.': {
+    'en': 'Use a 3-letter currency code.',
+    'fr': 'Utilisez un code de devise de 3 lettres.',
+    'es': 'Usa un código de moneda de 3 letras.',
+  },
+  'Enter a valid non-negative price.': {
+    'en': 'Enter a valid non-negative price.',
+    'fr': 'Entrez un prix valide positif ou nul.',
+    'es': 'Introduce un precio válido mayor o igual a cero.',
+  },
+  'Enter a positive whole number or leave empty.': {
+    'en': 'Enter a positive whole number or leave empty.',
+    'fr': 'Entrez un entier positif ou laissez vide.',
+    'es': 'Introduce un número entero positivo o déjalo vacío.',
+  },
+  'Enter valid limits and price.': {
+    'en': 'Enter valid limits and price.',
+    'fr': 'Entrez des limites et un prix valides.',
+    'es': 'Introduce límites y precio válidos.',
+  },
+  'Save plan': {'en': 'Save plan', 'fr': 'Enregistrer', 'es': 'Guardar plan'},
+  'Plan active': {
+    'en': 'Plan active',
+    'fr': 'Forfait actif',
+    'es': 'Plan activo',
+  },
+  'month': {'en': 'month', 'fr': 'mois', 'es': 'mes'},
+  'Active': {'en': 'Active', 'fr': 'Actif', 'es': 'Activo'},
+  'Inactive': {'en': 'Inactive', 'fr': 'Inactif', 'es': 'Inactivo'},
+  'Unlimited': {'en': 'Unlimited', 'fr': 'Illimité', 'es': 'Ilimitado'},
+  'Not set': {'en': 'Not set', 'fr': 'Non défini', 'es': 'Sin definir'},
+  'Clear date': {
+    'en': 'Clear date',
+    'fr': 'Effacer la date',
+    'es': 'Borrar fecha',
+  },
+  'Organization': {
+    'en': 'Organization',
+    'fr': 'Organisation',
+    'es': 'Organización',
+  },
+  'Owner': {'en': 'Owner', 'fr': 'Propriétaire', 'es': 'Owner'},
+  'Owner account active': {
+    'en': 'Owner account active',
+    'fr': 'Compte du propriétaire actif',
+    'es': 'Cuenta de Owner activa',
+  },
+  'No Owner account': {
+    'en': 'No Owner account',
+    'fr': 'Aucun compte propriétaire',
+    'es': 'Sin cuenta de Owner',
+  },
+  'Owner invitation pending': {
+    'en': 'Owner invitation pending',
+    'fr': 'Invitation du propriétaire en attente',
+    'es': 'Invitación al Owner pendiente',
+  },
+  'Plan': {'en': 'Plan', 'fr': 'Forfait', 'es': 'Plan'},
+  'Locations': {'en': 'Locations', 'fr': 'Établissements', 'es': 'Sucursales'},
+  'Active employees': {
+    'en': 'Active employees',
+    'fr': 'Employés actifs',
+    'es': 'Empleados activos',
+  },
+  'Next payment due': {
+    'en': 'Next payment due',
+    'fr': 'Prochain paiement dû',
+    'es': 'Próximo pago',
+  },
+  'Manage subscription': {
+    'en': 'Manage subscription',
+    'fr': 'Gérer l’abonnement',
+    'es': 'Administrar suscripción',
+  },
+  'Resend Owner invitation': {
+    'en': 'Resend Owner invitation',
+    'fr': 'Renvoyer l’invitation du propriétaire',
+    'es': 'Reenviar invitación al Owner',
+  },
+  'No active plan': {
+    'en': 'No active plan',
+    'fr': 'Aucun forfait actif',
+    'es': 'Sin plan activo',
+  },
+  'Trial': {'en': 'Trial', 'fr': 'Essai', 'es': 'Prueba'},
+  'Past due': {'en': 'Past due', 'fr': 'En retard', 'es': 'Vencida'},
+  'Canceled': {'en': 'Canceled', 'fr': 'Annulé', 'es': 'Cancelada'},
+  'No subscription': {
+    'en': 'No subscription',
+    'fr': 'Aucun abonnement',
+    'es': 'Sin suscripción',
+  },
+  'Subscription status': {
+    'en': 'Subscription status',
+    'fr': 'Statut de l’abonnement',
+    'es': 'Estado de suscripción',
+  },
+  'Save subscription': {
+    'en': 'Save subscription',
+    'fr': 'Enregistrer l’abonnement',
+    'es': 'Guardar suscripción',
+  },
+  'Effective from': {
+    'en': 'Effective from',
+    'fr': 'En vigueur à partir du',
+    'es': 'Vigente desde',
+  },
+  'Subscription ends': {
+    'en': 'Subscription ends',
+    'fr': 'Fin de l’abonnement',
+    'es': 'Fin de suscripción',
+  },
+  'Last payment received': {
+    'en': 'Last payment received',
+    'fr': 'Dernier paiement reçu',
+    'es': 'Último pago recibido',
+  },
+  'Organization name': {
+    'en': 'Organization name',
+    'fr': 'Nom de l’organisation',
+    'es': 'Nombre de la organización',
+  },
+  'URL slug': {'en': 'URL slug', 'fr': 'Identifiant URL', 'es': 'Slug de URL'},
+  'Owner email': {
+    'en': 'Owner email',
+    'fr': 'Courriel du propriétaire',
+    'es': 'Correo del Owner',
+  },
+  'The Owner will receive a one-time invitation link.': {
+    'en': 'The Owner will receive a one-time invitation link.',
+    'fr': 'Le propriétaire recevra un lien d’invitation à usage unique.',
+    'es': 'El Owner recibirá un enlace de invitación de un solo uso.',
+  },
+  'Enter an organization name.': {
+    'en': 'Enter an organization name.',
+    'fr': 'Entrez le nom de l’organisation.',
+    'es': 'Introduce el nombre de la organización.',
+  },
+  'Use lowercase letters, numbers, and internal hyphens.': {
+    'en': 'Use lowercase letters, numbers, and internal hyphens.',
+    'fr':
+        'Utilisez des minuscules, des chiffres et des traits d’union internes.',
+    'es': 'Usa minúsculas, números y guiones internos.',
+  },
+  'Choose a plan.': {
+    'en': 'Choose a plan.',
+    'fr': 'Choisissez un forfait.',
+    'es': 'Elige un plan.',
+  },
+  'Enter a valid email address.': {
+    'en': 'Enter a valid email address.',
+    'fr': 'Entrez une adresse courriel valide.',
+    'es': 'Introduce un correo electrónico válido.',
+  },
+  'Create and invite Owner': {
+    'en': 'Create and invite Owner',
+    'fr': 'Créer et inviter le propriétaire',
+    'es': 'Crear e invitar al Owner',
+  },
+  'Owner invitation': {
+    'en': 'Owner invitation',
+    'fr': 'Invitation du propriétaire',
+    'es': 'Invitación al Owner',
+  },
+  'Set up your Owner account': {
+    'en': 'Set up your Owner account',
+    'fr': 'Configurez votre compte propriétaire',
+    'es': 'Configura tu cuenta de Owner',
+  },
+  'Create a password with at least 12 characters.': {
+    'en': 'Create a password with at least 12 characters.',
+    'fr': 'Créez un mot de passe d’au moins 12 caractères.',
+    'es': 'Crea una contraseña de al menos 12 caracteres.',
+  },
+  'New password': {
+    'en': 'New password',
+    'fr': 'Nouveau mot de passe',
+    'es': 'Contraseña nueva',
+  },
+  'Confirm password': {
+    'en': 'Confirm password',
+    'fr': 'Confirmer le mot de passe',
+    'es': 'Confirmar contraseña',
+  },
+  'Use at least 12 characters.': {
+    'en': 'Use at least 12 characters.',
+    'fr': 'Utilisez au moins 12 caractères.',
+    'es': 'Usa al menos 12 caracteres.',
+  },
+  'Passwords do not match.': {
+    'en': 'Passwords do not match.',
+    'fr': 'Les mots de passe ne correspondent pas.',
+    'es': 'Las contraseñas no coinciden.',
+  },
+  'Accept invitation': {
+    'en': 'Accept invitation',
+    'fr': 'Accepter l’invitation',
+    'es': 'Aceptar invitación',
+  },
+  'Invitation accepted': {
+    'en': 'Invitation accepted',
+    'fr': 'Invitation acceptée',
+    'es': 'Invitación aceptada',
+  },
+  'Your Owner account is ready. You can now sign in to the admin portal.': {
+    'en':
+        'Your Owner account is ready. You can now sign in to the admin portal.',
+    'fr':
+        'Votre compte propriétaire est prêt. Vous pouvez maintenant vous connecter au portail d’administration.',
+    'es':
+        'Tu cuenta de Owner está lista. Ahora puedes iniciar sesión en el portal de administración.',
+  },
+  'Continue to sign in': {
+    'en': 'Continue to sign in',
+    'fr': 'Continuer vers la connexion',
+    'es': 'Continuar al inicio de sesión',
+  },
   'Inicia sesión con tu cuenta de trabajo.': {
     'en': 'Sign in with your work account.',
     'fr': 'Connectez-vous avec votre compte professionnel.',
@@ -25,15 +427,14 @@ const Map<String, Map<String, String>> _translations = {
   'Empleados': {'en': 'Employees', 'fr': 'Employés', 'es': 'Empleados'},
   'Sucursales': {'en': 'Locations', 'fr': 'Établissements', 'es': 'Sucursales'},
   'Turnos': {'en': 'Shifts', 'fr': 'Quarts de travail', 'es': 'Turnos'},
-  'El GPS identifica la sucursal; cada empleado solo puede fichar en las asignadas.':
-      {
-        'en':
-            'GPS identifies the location; employees can only clock in at assigned locations.',
-        'fr':
-            'Le GPS identifie l’établissement; chaque employé peut pointer uniquement aux établissements qui lui sont attribués.',
-        'es':
-            'El GPS identifica la sucursal; cada empleado solo puede fichar en las asignadas.',
-      },
+  'El GPS identifica la sucursal; cada empleado solo puede fichar en las asignadas.': {
+    'en':
+        'GPS identifies the location; employees can only clock in at assigned locations.',
+    'fr':
+        'Le GPS identifie l’établissement; chaque employé peut pointer uniquement aux établissements qui lui sont attribués.',
+    'es':
+        'El GPS identifica la sucursal; cada empleado solo puede fichar en las asignadas.',
+  },
   'Todavía no hay sucursales': {
     'en': 'No locations yet',
     'fr': 'Aucun établissement pour le moment',
@@ -51,7 +452,8 @@ const Map<String, Map<String, String>> _translations = {
   },
   'Las horas se muestran en la zona horaria de cada sucursal.': {
     'en': 'Times are shown in each location’s time zone.',
-    'fr': 'Les heures sont affichées dans le fuseau horaire de chaque établissement.',
+    'fr':
+        'Les heures sont affichées dans le fuseau horaire de chaque établissement.',
     'es': 'Las horas se muestran en la zona horaria de cada sucursal.',
   },
   'Activa': {'en': 'Active', 'fr': 'Active', 'es': 'Activa'},

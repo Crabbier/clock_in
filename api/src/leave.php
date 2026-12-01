@@ -86,7 +86,8 @@ function validate_leave_request(array $payload, int $employeeId): array
         'SELECT l.timezone
          FROM employee_locations AS el
          INNER JOIN locations AS l ON l.id = el.location_id
-         INNER JOIN employees AS e ON e.id = el.employee_id
+         INNER JOIN employees AS e
+           ON e.id = el.employee_id AND e.organization_id = l.organization_id
          WHERE el.employee_id = :employee_id
            AND l.id = :location_id
            AND l.is_active = 1
@@ -329,8 +330,8 @@ function list_admin_leave_requests(array $admin): array
             INNER JOIN locations AS l ON l.id = lr.location_id
             LEFT JOIN employee_portal_accounts AS p ON p.employee_id = e.id
             LEFT JOIN admin_users AS reviewer ON reviewer.id = lr.decision_admin_user_id
-            WHERE 1 = 1';
-    $params = [];
+            WHERE l.organization_id = :organization_id';
+    $params = ['organization_id' => $admin['organization_id']];
     if ($admin['role'] !== 'admin') {
         $sql .= ' AND lr.location_id IN (
                     SELECT location_id FROM admin_locations

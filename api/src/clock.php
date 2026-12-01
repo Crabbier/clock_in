@@ -188,6 +188,8 @@ function match_employee_location(PDO $pdo, int $employeeId, array $coordinates):
                 l.max_accuracy_meters
          FROM employee_locations AS el
          INNER JOIN locations AS l ON l.id = el.location_id
+        INNER JOIN employees AS e
+          ON e.id = el.employee_id AND e.organization_id = l.organization_id
          WHERE el.employee_id = :employee_id AND l.is_active = 1
          ORDER BY l.id'
     );

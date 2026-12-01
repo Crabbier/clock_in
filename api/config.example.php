@@ -14,4 +14,9 @@ return [
         'allowed_origin' => 'https://your-company-domain.example',
         'trusted_network_ips' => [],
     ],
+    'mail' => [
+        'from_address' => 'no-reply@example.com',
+        'from_name' => 'Clock In Clock Out',
+        'admin_app_url' => 'https://admin.example.com/',
+    ],
 ];

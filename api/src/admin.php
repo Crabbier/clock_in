@@ -33,13 +33,16 @@ function handle_admin_request(string $path, string $method): ?array
     }
     if ($path === '/admin/locations' && $method === 'POST') {
         require_admin_role($user, 'admin');
-        return ['status' => 201, 'body' => create_location(read_json_request())];
+        return [
+            'status' => 201,
+            'body' => create_location(read_json_request(), $user),
+        ];
     }
     if (preg_match('#^/admin/locations/(\d+)$#', $path, $matches) === 1 && $method === 'PATCH') {
         require_admin_role($user, 'admin');
         return [
             'status' => 200,
-            'body' => update_location((int) $matches[1], read_json_request()),
+            'body' => update_location((int) $matches[1], read_json_request(), $user),
         ];
     }
 
@@ -156,7 +159,7 @@ function admin_login(array $payload): array
 
     enforce_admin_login_rate_limit();
     $query = database()->prepare(
-        'SELECT id, email, password_hash, account_role
+        'SELECT id, organization_id, email, password_hash, account_role
          FROM admin_users
          WHERE email = :email AND is_active = 1'
     );
@@ -188,6 +191,7 @@ function admin_login(array $payload): array
         'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $expiresAt),
         'user' => admin_user_payload([
             'id' => $account['id'],
+            'organization_id' => $account['organization_id'],
             'email' => $account['email'],
             'role' => $account['account_role'],
         ]),
@@ -204,7 +208,7 @@ function authenticate_admin(): array
     }
 
     $query = database()->prepare(
-        'SELECT s.id AS session_id, u.id, u.email, u.account_role
+        'SELECT s.id AS session_id, u.id, u.organization_id, u.email, u.account_role
          FROM admin_sessions AS s
          INNER JOIN admin_users AS u ON u.id = s.admin_user_id
          WHERE s.token_hash = :token_hash
@@ -229,6 +233,7 @@ function authenticate_admin(): array
         'session_id' => (int) $account['session_id'],
         'user' => [
             'id' => (int) $account['id'],
+            'organization_id' => (int) $account['organization_id'],
             'email' => $account['email'],
             'role' => $account['account_role'],
         ],
@@ -239,18 +244,20 @@ function admin_user_payload(array $user): array
 {
     $locationsQuery = database()->prepare(
         $user['role'] === 'admin'
-            ? 'SELECT id, name FROM locations ORDER BY name'
+            ? 'SELECT id, name FROM locations
+               WHERE organization_id = :organization_id ORDER BY name'
             : 'SELECT l.id, l.name
                FROM locations AS l
                INNER JOIN admin_locations AS al ON al.location_id = l.id
                WHERE al.admin_user_id = :admin_user_id
+                 AND l.organization_id = :organization_id
                ORDER BY l.name'
     );
+    $locationParams = ['organization_id' => $user['organization_id']];
     if ($user['role'] !== 'admin') {
-        $locationsQuery->execute(['admin_user_id' => $user['id']]);
-    } else {
-        $locationsQuery->execute();
+        $locationParams['admin_user_id'] = $user['id'];
     }
+    $locationsQuery->execute($locationParams);
 
     return [
         'id' => (int) $user['id'],
@@ -309,6 +316,68 @@ function require_admin_role(array $user, string $requiredRole): void
     }
 }
 
+function assert_plan_capacity(int $organizationId, string $resource): void
+{
+    if (!database()->inTransaction()) {
+        throw new LogicException('Plan capacity checks must run inside a transaction.');
+    }
+    lock_organization($organizationId);
+    $limitColumn = match ($resource) {
+        'locations' => 'max_locations',
+        'employees' => 'max_active_employees',
+        default => throw new InvalidArgumentException('Unknown subscription limit.'),
+    };
+    $subscription = database()->prepare(
+        'SELECT p.' . $limitColumn . '
+         FROM organization_subscriptions AS s
+         INNER JOIN plan_catalog AS p ON p.id = s.plan_id
+         WHERE s.organization_id = :organization_id
+           AND s.status IN (\'trialing\', \'active\')
+           AND s.starts_at_utc <= UTC_TIMESTAMP(6)
+           AND (s.ends_at_utc IS NULL OR s.ends_at_utc > UTC_TIMESTAMP(6))
+           AND p.is_active = 1
+         ORDER BY s.starts_at_utc DESC, s.id DESC
+         LIMIT 1'
+    );
+    $subscription->execute(['organization_id' => $organizationId]);
+    $limit = $subscription->fetchColumn();
+    if ($limit === false) {
+        throw new ApiException(
+            403,
+            'subscription_inactive',
+            'An active subscription is required to add this resource.'
+        );
+    }
+    if ($limit === null) {
+        return;
+    }
+
+    function lock_organization(int $organizationId): void
+    {
+        $query = database()->prepare(
+            'SELECT id FROM organizations WHERE id = :organization_id FOR UPDATE'
+        );
+        $query->execute(['organization_id' => $organizationId]);
+        if ($query->fetchColumn() === false) {
+            throw new RuntimeException('The organization does not exist.');
+        }
+    }
+
+    $table = $resource === 'locations' ? 'locations' : 'employees';
+    $count = database()->prepare(
+        'SELECT COUNT(*) FROM ' . $table . '
+         WHERE organization_id = :organization_id AND is_active = 1'
+    );
+    $count->execute(['organization_id' => $organizationId]);
+    if ((int) $count->fetchColumn() >= (int) $limit) {
+        throw new ApiException(
+            403,
+            'plan_limit_reached',
+            'Your subscription plan limit has been reached. Upgrade your plan to continue.'
+        );
+    }
+}
+
 function manager_location_ids(array $user): array
 {
     if ($user['role'] === 'admin') {
@@ -316,53 +385,68 @@ function manager_location_ids(array $user): array
     }
 
     $query = database()->prepare(
-        'SELECT location_id FROM admin_locations WHERE admin_user_id = :admin_user_id'
+        'SELECT al.location_id
+         FROM admin_locations AS al
+         INNER JOIN locations AS l ON l.id = al.location_id
+         WHERE al.admin_user_id = :admin_user_id
+           AND l.organization_id = :organization_id'
     );
-    $query->execute(['admin_user_id' => $user['id']]);
+    $query->execute([
+        'admin_user_id' => $user['id'],
+        'organization_id' => $user['organization_id'],
+    ]);
     return array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN));
 }
 
 function assert_location_access(array $user, int $locationId): void
 {
-    if ($user['role'] === 'admin') {
-        return;
-    }
-
     $query = database()->prepare(
-        'SELECT 1 FROM admin_locations
-         WHERE admin_user_id = :admin_user_id AND location_id = :location_id'
+        'SELECT 1
+         FROM locations AS l
+         LEFT JOIN admin_locations AS al
+           ON al.location_id = l.id AND al.admin_user_id = :admin_user_id
+         WHERE l.id = :location_id
+           AND l.organization_id = :organization_id
+           AND (:is_owner = 1 OR al.location_id IS NOT NULL)'
     );
     $query->execute([
         'admin_user_id' => $user['id'],
         'location_id' => $locationId,
+        'organization_id' => $user['organization_id'],
+        'is_owner' => $user['role'] === 'admin' ? 1 : 0,
     ]);
     if ($query->fetchColumn() === false) {
-        throw new ApiException(403, 'forbidden', 'You do not have access to that work location.');
+        throw new ApiException(404, 'location_not_found', 'The work location was not found.');
     }
 }
 
 function assert_employee_access(array $user, int $employeeId): void
 {
-    if ($user['role'] === 'admin') {
-        $query = database()->prepare('SELECT 1 FROM employees WHERE id = :employee_id');
-        $query->execute(['employee_id' => $employeeId]);
-        if ($query->fetchColumn() === false) {
-            throw new ApiException(404, 'employee_not_found', 'The employee was not found.');
-        }
-        return;
-    }
-
     $query = database()->prepare(
         'SELECT 1
          FROM employees AS e
-         INNER JOIN employee_locations AS el ON el.employee_id = e.id
-         INNER JOIN admin_locations AS al ON al.location_id = el.location_id
-         WHERE e.id = :employee_id AND al.admin_user_id = :admin_user_id
+         WHERE e.id = :employee_id
+           AND e.organization_id = :organization_id
+           AND (
+               :is_owner = 1
+               OR EXISTS (
+                   SELECT 1
+                   FROM employee_locations AS el
+                   INNER JOIN admin_locations AS al ON al.location_id = el.location_id
+                   INNER JOIN locations AS l
+                     ON l.id = el.location_id
+                    AND l.organization_id = e.organization_id
+                   WHERE el.employee_id = e.id
+                     AND al.admin_user_id = :admin_user_id
+               )
+           )
          LIMIT 1'
     );
     $query->execute([
         'employee_id' => $employeeId,
         'admin_user_id' => $user['id'],
+        'organization_id' => $user['organization_id'],
+        'is_owner' => $user['role'] === 'admin' ? 1 : 0,
     ]);
     if ($query->fetchColumn() === false) {
         throw new ApiException(404, 'employee_not_found', 'The employee was not found.');
@@ -376,9 +460,14 @@ function list_admin_locations(array $user): array
                    l.jurisdiction, l.quebec_easter_holiday, l.is_active
             FROM locations AS l';
     $params = [];
+    $sql .= ' WHERE l.organization_id = :organization_id';
+    $params['organization_id'] = $user['organization_id'];
     if ($user['role'] !== 'admin') {
-        $sql .= ' INNER JOIN admin_locations AS al ON al.location_id = l.id
-                  WHERE al.admin_user_id = :admin_user_id';
+        $sql .= ' AND EXISTS (
+                    SELECT 1 FROM admin_locations AS al
+                    WHERE al.location_id = l.id
+                      AND al.admin_user_id = :admin_user_id
+                  )';
         $params['admin_user_id'] = $user['id'];
     }
     $sql .= ' ORDER BY l.name';
@@ -472,71 +561,104 @@ function validate_location_data(array $payload): array
     ];
 }
 
-function create_location(array $payload): array
+function create_location(array $payload, array $user): array
 {
     $location = validate_location_data($payload);
-    $insert = database()->prepare(
-        'INSERT INTO locations (
-            name, address, latitude, longitude, radius_meters,
-            max_accuracy_meters, timezone, jurisdiction, quebec_easter_holiday
-         ) VALUES (
-            :name, :address, :latitude, :longitude, :radius_meters,
-            :max_accuracy_meters, :timezone, :jurisdiction,
-            :quebec_easter_holiday
-         )'
-    );
-    $insert->execute($location);
-    $location['id'] = (int) database()->lastInsertId();
+    $pdo = database();
+    $pdo->beginTransaction();
+    try {
+        assert_plan_capacity((int) $user['organization_id'], 'locations');
+        $location['organization_id'] = $user['organization_id'];
+        $insert = $pdo->prepare(
+            'INSERT INTO locations (
+                organization_id, name, address, latitude, longitude, radius_meters,
+                max_accuracy_meters, timezone, jurisdiction, quebec_easter_holiday
+             ) VALUES (
+                :organization_id, :name, :address, :latitude, :longitude, :radius_meters,
+                :max_accuracy_meters, :timezone, :jurisdiction,
+                :quebec_easter_holiday
+             )'
+        );
+        $insert->execute($location);
+        $location['id'] = (int) $pdo->lastInsertId();
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
     $location['is_active'] = true;
     return ['location' => $location];
 }
 
-function update_location(int $locationId, array $payload): array
+function update_location(int $locationId, array $payload, array $user): array
 {
+    assert_location_access($user, $locationId);
     $location = validate_location_data($payload);
     $isActive = $payload['is_active'] ?? null;
     if (!is_bool($isActive)) {
         throw new ApiException(400, 'invalid_location', 'The active status must be true or false.');
     }
-    if (!$isActive) {
-        $openShifts = database()->prepare(
-            'SELECT 1 FROM shifts
-             WHERE location_id = :location_id AND clocked_out_at_utc IS NULL
-             LIMIT 1'
-        );
-        $openShifts->execute(['location_id' => $locationId]);
-        if ($openShifts->fetchColumn() !== false) {
-            throw new ApiException(
-                409,
-                'location_has_open_shifts',
-                'Clock out employees at this location before deactivating it.'
-            );
-        }
-    }
     $location['is_active'] = $isActive;
     $location['id'] = $locationId;
-    $update = database()->prepare(
-        'UPDATE locations
-         SET name = :name, address = :address, latitude = :latitude,
-             longitude = :longitude, radius_meters = :radius_meters,
-             max_accuracy_meters = :max_accuracy_meters,
-             timezone = :timezone, jurisdiction = :jurisdiction,
-             quebec_easter_holiday = :quebec_easter_holiday,
-             is_active = :is_active
-         WHERE id = :id'
-    );
-    $update->execute($location);
-    if ($update->rowCount() === 0 && !location_exists($locationId)) {
-        throw new ApiException(404, 'location_not_found', 'The work location was not found.');
+    $location['organization_id'] = $user['organization_id'];
+    $pdo = database();
+    $pdo->beginTransaction();
+    try {
+        if ($isActive) {
+            lock_organization((int) $user['organization_id']);
+        }
+        $current = $pdo->prepare(
+            'SELECT is_active FROM locations
+             WHERE id = :id AND organization_id = :organization_id
+             FOR UPDATE'
+        );
+        $current->execute([
+            'id' => $locationId,
+            'organization_id' => $user['organization_id'],
+        ]);
+        $currentActive = $current->fetchColumn();
+        if ($currentActive === false) {
+            throw new ApiException(404, 'location_not_found', 'The work location was not found.');
+        }
+        if ($isActive && !(bool) $currentActive) {
+            assert_plan_capacity((int) $user['organization_id'], 'locations');
+        }
+        if (!$isActive) {
+            $openShifts = $pdo->prepare(
+                'SELECT 1 FROM shifts
+                 WHERE location_id = :location_id AND clocked_out_at_utc IS NULL
+                 LIMIT 1'
+            );
+            $openShifts->execute(['location_id' => $locationId]);
+            if ($openShifts->fetchColumn() !== false) {
+                throw new ApiException(
+                    409,
+                    'location_has_open_shifts',
+                    'Clock out employees at this location before deactivating it.'
+                );
+            }
+        }
+        $update = $pdo->prepare(
+            'UPDATE locations
+             SET name = :name, address = :address, latitude = :latitude,
+                 longitude = :longitude, radius_meters = :radius_meters,
+                 max_accuracy_meters = :max_accuracy_meters,
+                 timezone = :timezone, jurisdiction = :jurisdiction,
+                 quebec_easter_holiday = :quebec_easter_holiday,
+                 is_active = :is_active
+             WHERE id = :id AND organization_id = :organization_id'
+        );
+        $update->execute($location);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
     }
     return ['location' => $location];
-}
-
-function location_exists(int $locationId): bool
-{
-    $query = database()->prepare('SELECT 1 FROM locations WHERE id = :id');
-    $query->execute(['id' => $locationId]);
-    return $query->fetchColumn() !== false;
 }
 
 function list_employees(array $user): array
@@ -568,11 +690,15 @@ function list_employees(array $user): array
             . $compensationColumns . '
             FROM employees AS e
             LEFT JOIN employee_portal_accounts AS p ON p.employee_id = e.id';
-    $params = [];
+    $sql .= ' WHERE e.organization_id = :organization_id';
+    $params = ['organization_id' => $user['organization_id']];
     if ($user['role'] !== 'admin') {
-        $sql .= ' WHERE EXISTS (
+        $sql .= ' AND EXISTS (
                     SELECT 1 FROM employee_locations el
                     INNER JOIN admin_locations al ON al.location_id = el.location_id
+                    INNER JOIN locations l
+                      ON l.id = el.location_id
+                     AND l.organization_id = e.organization_id
                     WHERE el.employee_id = e.id AND al.admin_user_id = :admin_user_id
                   )';
         $params['admin_user_id'] = $user['id'];
@@ -597,7 +723,9 @@ function list_employees(array $user): array
         'SELECT el.employee_id, l.id AS location_id, l.name AS location_name
          FROM employee_locations el
          INNER JOIN locations l ON l.id = el.location_id
-         WHERE el.employee_id IN (' . implode(',', $placeholders) . ')';
+         WHERE el.employee_id IN (' . implode(',', $placeholders) . ')
+           AND l.organization_id = :organization_id';
+    $assignmentParams['organization_id'] = $user['organization_id'];
     if ($user['role'] !== 'admin') {
         $assignmentSql .=
             ' AND EXISTS (
@@ -674,8 +802,10 @@ function validate_employee_locations(array $locationIds, array $user): void
 
     $query = database()->prepare(
         'SELECT id FROM locations
-         WHERE is_active = 1 AND id IN (' . implode(',', $placeholders) . ')'
+         WHERE organization_id = :organization_id
+           AND is_active = 1 AND id IN (' . implode(',', $placeholders) . ')'
     );
+    $params['organization_id'] = $user['organization_id'];
     $query->execute($params);
     if (count($query->fetchAll(PDO::FETCH_COLUMN)) !== count($locationIds)) {
         throw new ApiException(400, 'invalid_locations', 'One or more assigned locations are inactive or missing.');
@@ -713,16 +843,20 @@ function create_employee(array $payload, array $user): array
     }
     $locationIds = normalize_location_ids($payload['location_ids'] ?? null);
     validate_employee_locations($locationIds, $user);
-
     $pdo = database();
     $generated = generate_employee_pin($pdo);
     $pdo->beginTransaction();
     try {
+        assert_plan_capacity((int) $user['organization_id'], 'employees');
         $insert = $pdo->prepare(
-            'INSERT INTO employees (full_name, pin_lookup_hash, pin_hash)
-             VALUES (:full_name, :pin_lookup_hash, :pin_hash)'
+            'INSERT INTO employees (
+                organization_id, full_name, pin_lookup_hash, pin_hash
+             ) VALUES (
+                :organization_id, :full_name, :pin_lookup_hash, :pin_hash
+             )'
         );
         $insert->execute([
+            'organization_id' => $user['organization_id'],
             'full_name' => $name,
             'pin_lookup_hash' => $generated['lookup_hash'],
             'pin_hash' => $generated['pin_hash'],
@@ -852,10 +986,31 @@ function update_employee(int $employeeId, array $payload, array $user): array
     $pdo = database();
     $pdo->beginTransaction();
     try {
+        if (($payload['is_active'] ?? false) === true) {
+            lock_organization((int) $user['organization_id']);
+            $currentState = $pdo->prepare(
+                'SELECT is_active FROM employees
+                 WHERE id = :employee_id AND organization_id = :organization_id
+                 FOR UPDATE'
+            );
+            $currentState->execute([
+                'employee_id' => $employeeId,
+                'organization_id' => $user['organization_id'],
+            ]);
+            $active = $currentState->fetchColumn();
+            if ($active === false) {
+                throw new ApiException(404, 'employee_not_found', 'The employee was not found.');
+            }
+            if ((int) $active === 0) {
+                assert_plan_capacity((int) $user['organization_id'], 'employees');
+            }
+        }
         if ($sets !== []) {
             $update = $pdo->prepare(
-                'UPDATE employees SET ' . implode(', ', $sets) . ' WHERE id = :id'
+                'UPDATE employees SET ' . implode(', ', $sets)
+                . ' WHERE id = :id AND organization_id = :organization_id'
             );
+            $params['organization_id'] = $user['organization_id'];
             $update->execute($params);
         }
         if ($locationIds !== null) {
@@ -876,8 +1031,13 @@ function reset_employee_pin(int $employeeId, array $user): array
 {
     assert_employee_access($user, $employeeId);
     $pdo = database();
-    $employee = $pdo->prepare('SELECT id FROM employees WHERE id = :id');
-    $employee->execute(['id' => $employeeId]);
+    $employee = $pdo->prepare(
+        'SELECT id FROM employees WHERE id = :id AND organization_id = :organization_id'
+    );
+    $employee->execute([
+        'id' => $employeeId,
+        'organization_id' => $user['organization_id'],
+    ]);
     if ($employee->fetchColumn() === false) {
         throw new ApiException(404, 'employee_not_found', 'The employee was not found.');
     }
@@ -885,12 +1045,13 @@ function reset_employee_pin(int $employeeId, array $user): array
     $update = $pdo->prepare(
         'UPDATE employees
          SET pin_lookup_hash = :pin_lookup_hash, pin_hash = :pin_hash
-         WHERE id = :id'
+         WHERE id = :id AND organization_id = :organization_id'
     );
     $update->execute([
         'pin_lookup_hash' => $generated['lookup_hash'],
         'pin_hash' => $generated['pin_hash'],
         'id' => $employeeId,
+        'organization_id' => $user['organization_id'],
     ]);
     return ['temporary_pin' => $generated['pin']];
 }
@@ -910,8 +1071,8 @@ function list_shifts(array $user): array
             FROM shifts AS s
             INNER JOIN employees AS e ON e.id = s.employee_id
             LEFT JOIN locations AS l ON l.id = s.location_id
-            WHERE 1 = 1';
-    $params = [];
+            WHERE e.organization_id = :organization_id';
+    $params = ['organization_id' => $user['organization_id']];
     if ($user['role'] !== 'admin') {
         $sql .= ' AND s.location_id IN (
                     SELECT location_id FROM admin_locations
@@ -1026,21 +1187,25 @@ function assert_shift_access(array $user, int $shiftId, bool $forUpdate = false)
         'SELECT s.id, s.location_id, s.employee_id, s.clocked_in_at_utc,
                 s.clocked_out_at_utc, l.timezone AS location_timezone
          FROM shifts AS s
+         INNER JOIN employees AS e ON e.id = s.employee_id
          LEFT JOIN locations AS l ON l.id = s.location_id
-         WHERE s.id = :id';
+         WHERE s.id = :id AND e.organization_id = :organization_id';
     if ($forUpdate) {
         $sql .= ' FOR UPDATE';
     }
     $query = database()->prepare($sql);
-    $query->execute(['id' => $shiftId]);
+    $query->execute([
+        'id' => $shiftId,
+        'organization_id' => $user['organization_id'],
+    ]);
     $shift = $query->fetch();
     if ($shift === false) {
         throw new ApiException(404, 'shift_not_found', 'The shift was not found.');
     }
-    if ($user['role'] !== 'admin') {
-        if ($shift['location_id'] === null) {
-            throw new ApiException(403, 'forbidden', 'You do not have access to this legacy shift.');
-        }
+    if ($user['role'] !== 'admin' && $shift['location_id'] === null) {
+        throw new ApiException(403, 'forbidden', 'You do not have access to this legacy shift.');
+    }
+    if ($shift['location_id'] !== null) {
         assert_location_access($user, (int) $shift['location_id']);
     }
     return $shift;

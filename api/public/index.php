@@ -9,6 +9,7 @@ require dirname(__DIR__) . '/src/leave.php';
 require dirname(__DIR__) . '/src/scheduling.php';
 require dirname(__DIR__) . '/src/employee.php';
 require dirname(__DIR__) . '/src/admin.php';
+require dirname(__DIR__) . '/src/developer.php';
 
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
@@ -22,6 +23,12 @@ try {
     }
 
     $path = request_path();
+    $developerResponse = handle_developer_request($path, $_SERVER['REQUEST_METHOD']);
+    if ($developerResponse !== null) {
+        send_json($developerResponse['body'], $developerResponse['status']);
+        exit;
+    }
+
     $employeeResponse = handle_employee_request($path, $_SERVER['REQUEST_METHOD']);
     if ($employeeResponse !== null) {
         send_json($employeeResponse['body'], $employeeResponse['status']);

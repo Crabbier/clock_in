@@ -10,6 +10,9 @@ REST API and MySQL/MariaDB.
   reasoned shift corrections with an audit history.
 - Email/password admin and manager accounts with role- and location-scoped API
   access. Sessions use expiring bearer tokens held in memory by the app.
+- Database foundations for organization-scoped data, a seeded Starter/Team
+  plan catalog, limits for active locations and employees, and
+  the per-manager/location permission matrix.
 - Multiple work locations with GPS geofences and `America/Toronto` as the
   location form's default time zone.
 - Employees can clock only at assigned locations; the API selects a matching
@@ -104,6 +107,9 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 2. Copy `api/config.example.php` to `api/config.php`. Fill in the database
    credentials and a company-approved web origin. Generate separate random
    values of at least 32 characters for `pin_pepper` and `rate_limit_key`.
+   Set `mail.from_address`, `mail.from_name`, and `mail.admin_app_url` to the
+   hosting-provider-approved sender and the admin web app URL before sending
+   owner invitations.
    Locations and their geofences are managed in the admin portal, not in this
    configuration file.
 3. From the `api` folder, start PHP's local server:
@@ -112,13 +118,15 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
    php -S 127.0.0.1:8080 -t public public/router.php
    ```
 
-4. Create an initial administrator from the API directory. The password is read
-   from standard input so it does not have to appear in shell history:
+4. The schema creates a default organization. Check its ID with
+   `SELECT id, name FROM organizations;`, then create an initial administrator
+   from the API directory. The password is read from standard input so it does
+   not have to appear in shell history:
 
    ```powershell
    $securePassword = Read-Host "Admin password (12+ characters)" -AsSecureString
    $plainPassword = [System.Net.NetworkCredential]::new("", $securePassword).Password
-   $plainPassword | php bin/create_admin.php admin@example.test admin
+   $plainPassword | php bin/create_admin.php admin@example.test admin 1
    Remove-Variable securePassword,plainPassword
    ```
 
@@ -134,6 +142,15 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
 
    HTTP is only accepted by the Flutter client when the explicit
    `ALLOW_HTTP=true` build define is used. Do not use that define for releases.
+   To run the internal console locally, use the same allowed origin and API
+   address with the developer mode:
+
+   ```powershell
+   flutter run -d chrome --web-port 5000 `
+     --dart-define=APP_MODE=developer `
+     --dart-define=API_BASE_URL=http://localhost:8080/api/v1/ `
+     --dart-define=ALLOW_HTTP=true
+   ```
 6. Sign in, create each work location by entering its address and selecting
    **Obtener coordenadas**. The portal looks up the location with OpenStreetMap
    and uses default geofence settings of a 500 m radius and 100 m maximum GPS
@@ -162,17 +179,20 @@ and 52.
 1. In HostGator cPanel, create a MySQL database and user, and grant that user
    access to the database.
 2. **Back up the existing database.** For a brand-new database, import
-   `api/database/schema.sql`. If upgrading the original single-location
-   database, import `api/database/migrate_multi_location.sql` once. If that
-   migration is already applied, do not run it again.
-3. If you already have the multi-location database, import
-   `api/database/migrate_employee_portal.sql` once. On a new database, these
-   tables are already included in `schema.sql`; do not run the migration there.
-4. If they have not already been applied, run the existing
-   `migrate_multi_location.sql` and `migrate_employee_portal.sql` migrations in
-   that order. Then import `api/database/migrate_employee_scheduling.sql` once.
-   For a new database, all tables and columns are already in `schema.sql`; do
-   not import any migrations there. Do not rerun a migration already applied.
+   `api/database/schema.sql`. For an existing installation, apply only the
+   migrations that have not already been run, in this order:
+   `migrate_multi_location.sql`, `migrate_employee_portal.sql`,
+   `migrate_employee_scheduling.sql`, `migrate_multi_tenant.sql`, then
+   `migrate_developer_console.sql`.
+   Do not rerun an already-applied migration.
+   `migrate_multi_tenant.sql` associates all existing records with one default
+   organization and assigns it a non-limited legacy plan to preserve current
+   usage. If the database contains more than one customer's data, stop and map
+   those records to organizations before applying it.
+   The developer-console migration adds manual subscription billing fields
+   (no card processor or automated payments),
+   separate developer accounts/sessions, and owner invitations. Do not rerun
+   an already-applied migration.
 5. Keep the existing API `config.php`, and add/update its top-level `base_path`
    to match the URL path that reaches `public/index.php`. For the current setup:
 
@@ -181,11 +201,29 @@ and 52.
    ```
 
    Set `security.allowed_origin` to `https://mysite.com` (origin only, no path).
+   Configure the `mail` values using a sender address/name approved by the
+   hosting provider and the absolute deployed admin web URL:
+
+   ```php
+   'mail' => [
+       'from_address' => 'no-reply@yourcompany.ca',
+       'from_name' => 'Your Company',
+       'admin_app_url' => 'https://mysite.com/admin/',
+   ],
+   ```
+
+   Invitation links append `owner_invite=<one-time-token>` to this URL and
+   preserve any existing query string. PHP `mail()` returning true only means
+   the host accepted the message for processing; it does not guarantee inbox
+   delivery. If sending returns false, the organization and invitation remain
+   saved, and a developer can resend (which rotates the invitation token).
    `config.example.php` is a template; do not overwrite the real database
    credentials or secrets.
 6. Upload the updated API files, including `src/holidays.php`,
    `src/scheduling.php`, `src/admin.php`, `src/employee.php`,
-   `public/index.php`, and `database/migrate_employee_scheduling.sql`.
+   `public/index.php`, `database/migrate_employee_scheduling.sql`,
+   `database/migrate_multi_tenant.sql`, `database/migrate_developer_console.sql`,
+   `src/developer.php`, and `bin/create_developer.php`.
 7. Upload the **entire** `api` folder to a private directory such as
    `/home/CPANEL_USER/clock-api`, so the resulting layout is:
 
@@ -195,17 +233,21 @@ and 52.
      config.example.php
      bin/create_admin.php
      bin/create_employee.php
+     bin/create_developer.php
      database/
        schema.sql
        migrate_multi_location.sql
        migrate_employee_portal.sql
        migrate_employee_scheduling.sql
+       migrate_multi_tenant.sql
+       migrate_developer_console.sql
      public/
        .htaccess
        index.php
        router.php
      src/
        admin.php
+       developer.php
        bootstrap.php
        clock.php
        employee.php
@@ -227,23 +269,68 @@ and 52.
    ```sh
    read -s -p "Admin password (12+ characters): " ADMIN_PASSWORD
    printf '\n'
-   printf '%s' "$ADMIN_PASSWORD" | php bin/create_admin.php admin@yourcompany.ca admin
+   printf '%s' "$ADMIN_PASSWORD" | php bin/create_admin.php admin@yourcompany.ca admin 1
    unset ADMIN_PASSWORD
    ```
 
-   To create a manager later, include the location IDs assigned to that manager:
+   To create a manager later, include the organization ID followed by the
+   location IDs assigned to that manager:
 
    ```sh
    read -s -p "Manager password (12+ characters): " MANAGER_PASSWORD
    printf '\n'
-   printf '%s' "$MANAGER_PASSWORD" | php bin/create_admin.php manager@yourcompany.ca manager 1,2
+   printf '%s' "$MANAGER_PASSWORD" | php bin/create_admin.php manager@yourcompany.ca manager 1 1,2
    unset MANAGER_PASSWORD
    ```
 
-9. Enable HTTPS and verify
+9. Create internal developer-console accounts separately, using SSH from the
+   API directory. This is the only supported developer-account creation path;
+   there is no public signup. Enter its password through standard input:
+
+   ```sh
+   read -s -p "Developer password (12+ characters): " DEVELOPER_PASSWORD
+   printf '\n'
+   printf '%s' "$DEVELOPER_PASSWORD" | php bin/create_developer.php dev@yourcompany.ca
+   unset DEVELOPER_PASSWORD
+   ```
+
+   The console uses `APP_MODE=developer` and the normal `API_BASE_URL` pointing
+   to the API's `/api/v1/` base. Its `/developer` bearer sessions are separate
+   from customer admin users and sessions. The route contract is:
+
+   ```text
+   POST  /developer/auth/login
+   GET   /developer/auth/me
+   POST  /developer/auth/logout
+   GET   /developer/plans
+   POST  /developer/plans
+   PATCH /developer/plans/{id}
+   GET   /developer/organizations
+   POST  /developer/organizations
+   PATCH /developer/organizations/{id}/subscription
+   POST  /developer/organizations/{id}/owner-invitation/resend
+   POST  /developer/invitations/accept          # public
+   ```
+
+   Plans return `id`, `code`, `name`, nullable location/employee caps,
+   `monthly_price_cents`, `currency_code`, and `is_active`. Organization items
+   include the owner email, active location/employee counts, and subscription
+   details including plan, status, and UTC billing dates. Create returns
+   `{organization, invitation_email_sent}`; resend returns
+   `{invitation_email_sent}`. Billing dates are nullable UTC ISO-8601 strings.
+   Organization creation accepts `{name, slug, owner_email, plan_id, status,
+   next_payment_due_at_utc}` (status defaults to `trialing`). Subscription
+   PATCH accepts `{plan_id, status, starts_at_utc, next_payment_due_at_utc,
+   last_paid_at_utc, ends_at_utc}` and returns `{subscription: ...}`.
+   `GET /developer/plans` returns `{plans: [...]}` and
+   `GET /developer/organizations` returns `{organizations: [...]}`.
+   `POST /developer/invitations/accept` is public and accepts `{token,
+   password}`; the admin web app reads the `owner_invite` query parameter and
+   submits it with the owner's chosen password (minimum 12 characters).
+10. Enable HTTPS and verify
    `https://mysite.com/new_app/clock_in/api/public/health` returns
    `{"status":"ok"}`.
-10. Build the admin portal for the current site path and upload the contents of
+11. Build the admin portal for the current site path and upload the contents of
    `build/web/` to `/new_app/clock_in/admin/`:
 
    ```powershell
@@ -255,15 +342,30 @@ and 52.
 
    A web-server rewrite should serve Flutter's `index.html` for the admin app
    path.
-11. Sign into the admin portal. Create locations first, choose the correct
+12. Build the developer console separately and upload `build/web/` to a
+    protected internal path such as `/new_app/clock_in/developer/`. Restrict
+    this path with the hosting provider's IP allowlist or HTTP authentication
+    where available; developer accounts are still required by the API.
+
+    ```powershell
+    flutter build web --release `
+      --base-href /new_app/clock_in/developer/ `
+      --dart-define=APP_MODE=developer `
+      --dart-define=API_BASE_URL=https://mysite.com/new_app/clock_in/api/public/
+    ```
+
+    The web server should rewrite the developer app path to Flutter's
+    `index.html`. Use the separate SSH-only `create_developer.php` command to
+    create developer accounts; there is no public developer registration.
+13. Sign into the admin portal. Create locations first, choose the correct
    employment jurisdiction for each location, then assign employees to
    their permitted active locations. The API matches device GPS to the nearest
    assigned geofence and requires clock-out at the same location.
-12. From **Empleados → Acceso al portal**, set an email for each employee who
+14. From **Empleados → Acceso al portal**, set an email for each employee who
     needs self-service access. Share the one-time temporary password securely;
     employees create their personal password at first sign-in. Admins can reset
     access from the same menu.
-13. Build the employee portal separately and upload the contents of
+15. Build the employee portal separately and upload the contents of
     `build/web/` to `/new_app/clock_in/employee/`:
 
     ```powershell
@@ -275,7 +377,7 @@ and 52.
 
     Each web build replaces `build/web/`; upload one build before starting the
     next one.
-14. Existing employees from the earlier single-location schema have no location
+16. Existing employees from the earlier single-location schema have no location
    assignments. Assign them in the employee panel before they can clock in.
    Existing shifts have a `NULL` location; admins can review and close old open
    shifts using an audited shift correction. If **all** existing shifts belong
@@ -450,6 +552,7 @@ flutter test
 php api/tests/distance_test.php
 php api/tests/location_match_test.php
 php api/tests/admin_validation_test.php
+php api/tests/developer_validation_test.php
 php api/tests/leave_validation_test.php
 php api/tests/holidays_test.php
 php api/tests/scheduling_validation_test.php

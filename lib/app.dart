@@ -7,7 +7,9 @@ import 'features/admin/admin_screen.dart';
 import 'features/employee/employee_portal_screen.dart';
 import 'features/kiosk/kiosk_screen.dart';
 import 'data/employee_api.dart';
+import 'data/developer_api.dart';
 import 'location/device_location_service.dart';
+import 'features/developer/developer_screen.dart';
 
 class ClockInClockOutApp extends StatefulWidget {
   const ClockInClockOutApp({super.key});
@@ -70,8 +72,21 @@ class _ClockInClockOutAppState extends State<ClockInClockOutApp> {
         ),
       ),
       home: switch (_appMode) {
-        'admin' => AdminScreen(
-          api: AdminApi(baseUrl: _apiBaseUrl),
+        'admin' =>
+          _ownerInvitationToken == null
+              ? AdminScreen(
+                  api: AdminApi(baseUrl: _apiBaseUrl),
+                  locale: _locale,
+                  onLocaleChanged: _setLocale,
+                )
+              : OwnerInvitationScreen(
+                  api: DeveloperApi(baseUrl: _apiBaseUrl),
+                  token: _ownerInvitationToken!,
+                  locale: _locale,
+                  onLocaleChanged: _setLocale,
+                ),
+        'developer' => DeveloperScreen(
+          api: DeveloperApi(baseUrl: _apiBaseUrl),
           locale: _locale,
           onLocaleChanged: _setLocale,
         ),
@@ -87,6 +102,11 @@ class _ClockInClockOutAppState extends State<ClockInClockOutApp> {
         ),
       },
     );
+  }
+
+  String? get _ownerInvitationToken {
+    final token = Uri.base.queryParameters['owner_invite'];
+    return token == null || token.isEmpty ? null : token;
   }
 
   void _setLocale(Locale locale) {

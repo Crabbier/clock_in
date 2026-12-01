@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
+require dirname(__DIR__) . '/src/admin.php';
 
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "This command can only be run from the command line.\n");
@@ -10,14 +11,22 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $name = trim($argv[1] ?? '');
-$locationList = $argv[2] ?? '';
-if ($name === '' || strlen($name) > 160 || $locationList === '') {
+$organizationId = $argv[2] ?? '';
+$locationList = $argv[3] ?? '';
+if (
+    $name === '' ||
+    strlen($name) > 160 ||
+    !ctype_digit($organizationId) ||
+    (int) $organizationId < 1 ||
+    $locationList === ''
+) {
     fwrite(
         STDERR,
-        "Usage: php create_employee.php \"Employee Name\" location-id[,location-id...]\n"
+        "Usage: php create_employee.php \"Employee Name\" organization-id location-id[,location-id...]\n"
     );
     exit(1);
 }
+$organizationId = (int) $organizationId;
 
 try {
     $security = app_config()['security'] ?? [];
@@ -36,6 +45,14 @@ try {
     }
 
     $pdo = database();
+    $organization = $pdo->prepare(
+        'SELECT id FROM organizations WHERE id = :organization_id'
+    );
+    $organization->execute(['organization_id' => $organizationId]);
+    if ($organization->fetchColumn() === false) {
+        throw new RuntimeException('The organization does not exist.');
+    }
+
     $placeholders = [];
     $locationParams = [];
     foreach (array_values($locationIds) as $index => $locationId) {
@@ -45,8 +62,10 @@ try {
     }
     $locations = $pdo->prepare(
         'SELECT id FROM locations
-         WHERE is_active = 1 AND id IN (' . implode(',', $placeholders) . ')'
+         WHERE organization_id = :organization_id
+           AND is_active = 1 AND id IN (' . implode(',', $placeholders) . ')'
     );
+    $locationParams['organization_id'] = $organizationId;
     $locations->execute($locationParams);
     if (count($locations->fetchAll(PDO::FETCH_COLUMN)) !== count($locationIds)) {
         throw new RuntimeException('One or more locations are inactive or do not exist.');
@@ -63,11 +82,16 @@ try {
 
     $pdo->beginTransaction();
     try {
+        assert_plan_capacity($organizationId, 'employees');
         $insert = $pdo->prepare(
-            'INSERT INTO employees (full_name, pin_lookup_hash, pin_hash)
-             VALUES (:full_name, :pin_lookup_hash, :pin_hash)'
+            'INSERT INTO employees (
+                organization_id, full_name, pin_lookup_hash, pin_hash
+             ) VALUES (
+                :organization_id, :full_name, :pin_lookup_hash, :pin_hash
+             )'
         );
         $insert->execute([
+            'organization_id' => $organizationId,
             'full_name' => $name,
             'pin_lookup_hash' => $lookupHash,
             'pin_hash' => password_hash($pin, PASSWORD_DEFAULT),
