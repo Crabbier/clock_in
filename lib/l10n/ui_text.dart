@@ -794,6 +794,19 @@ const Map<String, Map<String, String>> _translations = {
   },
   'Nombre': {'en': 'Name', 'fr': 'Nom', 'es': 'Nombre'},
   'Dirección': {'en': 'Address', 'fr': 'Adresse', 'es': 'Dirección'},
+  'Ciudad': {'en': 'City', 'fr': 'Ville', 'es': 'Ciudad'},
+  'Provincia': {'en': 'Province', 'fr': 'Province', 'es': 'Provincia'},
+  'País': {'en': 'Country', 'fr': 'Pays', 'es': 'País'},
+  'Código postal': {
+    'en': 'Postal code',
+    'fr': 'Code postal',
+    'es': 'Código postal',
+  },
+  'Buscando dirección automáticamente...': {
+    'en': 'Finding address automatically...',
+    'fr': 'Recherche automatique de l’adresse...',
+    'es': 'Buscando dirección automáticamente...',
+  },
   'Zona horaria': {
     'en': 'Time zone',
     'fr': 'Fuseau horaire',

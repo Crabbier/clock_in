@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../l10n/ui_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -2911,10 +2913,7 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _DatePickerField(
-                controller: _date,
-                label: 'Fecha (YYYY-MM-DD)',
-              ),
+              _DatePickerField(controller: _date, label: 'Fecha (YYYY-MM-DD)'),
               const SizedBox(height: 10),
               DropdownButtonFormField<int>(
                 initialValue: _locationId,
@@ -2943,9 +2942,7 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
                     child: TextField(
                       controller: _start,
                       keyboardType: TextInputType.datetime,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(5),
-                      ],
+                      inputFormatters: [LengthLimitingTextInputFormatter(5)],
                       decoration: InputDecoration(
                         labelText: translateUiText(
                           'Inicio',
@@ -2963,9 +2960,7 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
                     child: TextField(
                       controller: _end,
                       keyboardType: TextInputType.datetime,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(5),
-                      ],
+                      inputFormatters: [LengthLimitingTextInputFormatter(5)],
                       decoration: InputDecoration(
                         labelText: translateUiText(
                           'Fin',
@@ -3233,6 +3228,10 @@ class _LocationEditorState extends State<_LocationEditor> {
 
   late final TextEditingController _name;
   late final TextEditingController _address;
+  late final TextEditingController _city;
+  late final TextEditingController _province;
+  late final TextEditingController _country;
+  late final TextEditingController _postalCode;
   late final TextEditingController _timezone;
   late final AddressGeocodingService _geocodingService;
   late final double _radiusMeters;
@@ -3240,6 +3239,7 @@ class _LocationEditorState extends State<_LocationEditor> {
   double? _latitude;
   double? _longitude;
   String? _resolvedAddress;
+  Timer? _geocodingTimer;
   bool _isActive = true;
   bool _isGeocoding = false;
   String _jurisdiction = 'ON';
@@ -3251,101 +3251,262 @@ class _LocationEditorState extends State<_LocationEditor> {
     super.initState();
     final location = widget.location ?? const <String, dynamic>{};
     _name = TextEditingController(text: location['name'] as String? ?? '');
-    _address = TextEditingController(
-      text: location['address'] as String? ?? '',
+    final existingAddress = _parseExistingAddress(
+      location['address'] as String? ?? '',
     );
+    _address = TextEditingController(text: existingAddress.address);
+    _city = TextEditingController(text: existingAddress.city);
+    _province = TextEditingController(text: existingAddress.province);
+    _country = TextEditingController(
+      text: existingAddress.country.isEmpty
+          ? 'Canada'
+          : existingAddress.country,
+    );
+    _postalCode = TextEditingController(text: existingAddress.postalCode);
     _latitude = (location['latitude'] as num?)?.toDouble();
     _longitude = (location['longitude'] as num?)?.toDouble();
     if (_latitude != null && _longitude != null) {
-      _resolvedAddress = _address.text.trim();
+      _resolvedAddress = _addressParts.displayAddress;
     }
-    _address.addListener(_onAddressChanged);
     _radiusMeters =
         (location['radius_meters'] as num?)?.toDouble() ?? _defaultRadiusMeters;
     _maxAccuracyMeters =
         (location['max_accuracy_meters'] as num?)?.toDouble() ??
         _defaultMaxAccuracyMeters;
     _geocodingService = AddressGeocodingService();
-    _timezone = TextEditingController(
-      text: location['timezone'] as String? ?? 'America/Toronto',
-    );
     _jurisdiction = location['jurisdiction'] as String? ?? 'ON';
+    if (_province.text.trim().isNotEmpty) {
+      _jurisdiction = inferLocationJurisdiction(_province.text);
+    }
+    _timezone = TextEditingController(
+      text:
+          location['timezone'] as String? ??
+          inferLocationTimezone(_province.text),
+    );
+    if (_province.text.trim().isNotEmpty) {
+      _timezone.text = inferLocationTimezone(_province.text);
+    }
     _quebecEasterHoliday =
         location['quebec_easter_holiday'] as String? ?? 'good_friday';
     _isActive = location['is_active'] as bool? ?? true;
+    for (final controller in [
+      _address,
+      _city,
+      _province,
+      _country,
+      _postalCode,
+    ]) {
+      controller.addListener(_onLocationFieldChanged);
+    }
   }
 
   @override
   void dispose() {
+    _geocodingTimer?.cancel();
     _name.dispose();
     _address.dispose();
+    _city.dispose();
+    _province.dispose();
+    _country.dispose();
+    _postalCode.dispose();
     _timezone.dispose();
     _geocodingService.dispose();
     super.dispose();
   }
 
-  void _onAddressChanged() {
-    if (_resolvedAddress == null || _address.text.trim() == _resolvedAddress) {
-      return;
+  LocationAddressParts get _addressParts => LocationAddressParts(
+    address: _address.text.trim(),
+    city: _city.text.trim(),
+    province: _province.text.trim(),
+    country: _country.text.trim(),
+    postalCode: _postalCode.text.trim(),
+  );
+
+  static LocationAddressParts _parseExistingAddress(String value) {
+    final parts = value
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) {
+      return const LocationAddressParts(
+        address: '',
+        city: '',
+        province: '',
+        country: 'Canada',
+        postalCode: '',
+      );
     }
-    setState(() {
+    if (parts.length == 1) {
+      return LocationAddressParts(
+        address: parts.first,
+        city: '',
+        province: '',
+        country: 'Canada',
+        postalCode: '',
+      );
+    }
+    if (parts.length == 2) {
+      return LocationAddressParts(
+        address: parts[0],
+        city: parts[1],
+        province: '',
+        country: 'Canada',
+        postalCode: '',
+      );
+    }
+    if (parts.length == 3) {
+      final possibleCountry = parts[2].toLowerCase();
+      if (possibleCountry == 'canada' ||
+          possibleCountry == 'canadá' ||
+          possibleCountry == 'united states' ||
+          possibleCountry == 'usa') {
+        return LocationAddressParts(
+          address: parts[0],
+          city: parts[1],
+          province: '',
+          country: parts[2],
+          postalCode: '',
+        );
+      }
+      return LocationAddressParts(
+        address: parts[0],
+        city: parts[1],
+        province: parts[2],
+        country: 'Canada',
+        postalCode: '',
+      );
+    }
+
+    var province = parts[2];
+    var postalCode = '';
+    final postalMatch = RegExp(
+      r'\b([A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d)\b',
+      caseSensitive: false,
+    ).firstMatch(province);
+    if (postalMatch != null) {
+      postalCode = postalMatch.group(1)!.replaceAll(RegExp(r'\s+'), ' ');
+      province = province
+          .replaceRange(postalMatch.start, postalMatch.end, '')
+          .trim();
+    }
+    return LocationAddressParts(
+      address: parts[0],
+      city: parts[1],
+      province: province,
+      country: parts[3],
+      postalCode: postalCode,
+    );
+  }
+
+  void _onLocationFieldChanged() {
+    final displayAddress = _addressParts.displayAddress;
+    if (_resolvedAddress != null && displayAddress != _resolvedAddress) {
       _latitude = null;
       _longitude = null;
       _resolvedAddress = null;
-      _error = null;
-    });
+    }
+
+    final province = _province.text.trim();
+    if (province.isNotEmpty) {
+      final jurisdiction = inferLocationJurisdiction(province);
+      final timezone = inferLocationTimezone(province);
+      if (_jurisdiction != jurisdiction) {
+        _jurisdiction = jurisdiction;
+      }
+      if (_timezone.text != timezone) {
+        _timezone.text = timezone;
+      }
+    }
+    if (mounted) {
+      setState(() => _error = null);
+    }
+
+    _geocodingTimer?.cancel();
+    final parts = _addressParts;
+    if (parts.address.isEmpty ||
+        parts.city.isEmpty ||
+        parts.province.isEmpty ||
+        parts.country.isEmpty) {
+      return;
+    }
+    _geocodingTimer = Timer(
+      const Duration(milliseconds: 900),
+      _findCoordinates,
+    );
   }
 
-  Future<void> _findCoordinates() async {
-    final address = _address.text.trim();
-    if (address.isEmpty) {
-      setState(() => _error = 'Escribe la dirección de la sucursal.');
-      return;
+  Future<bool> _findCoordinates() async {
+    final parts = _addressParts;
+    if (parts.address.isEmpty ||
+        parts.city.isEmpty ||
+        parts.province.isEmpty ||
+        parts.country.isEmpty) {
+      if (mounted) {
+        setState(
+          () => _error = 'Completa la dirección, ciudad, provincia y país.',
+        );
+      }
+      return false;
+    }
+    if (_resolvedAddress == parts.displayAddress &&
+        _latitude != null &&
+        _longitude != null) {
+      return true;
     }
 
     setState(() {
       _isGeocoding = true;
       _error = null;
     });
+    final geocodingQuery = parts.geocodingQuery;
     try {
-      final result = await _geocodingService.findCoordinates(address);
-      if (!mounted) return;
-      if (_address.text.trim() != address) {
-        setState(
-          () => _error =
-              'La dirección cambió durante la búsqueda. Vuelve a buscarla.',
-        );
-        return;
+      final result = await _geocodingService.findCoordinates(geocodingQuery);
+      if (!mounted) return false;
+      if (_addressParts.geocodingQuery != geocodingQuery) {
+        setState(() {
+          _error =
+              'La dirección cambió durante la búsqueda. Vuelve a buscarla.';
+        });
+        return false;
       }
       setState(() {
         _latitude = result.latitude;
         _longitude = result.longitude;
-        _resolvedAddress = address;
+        _resolvedAddress = _addressParts.displayAddress;
       });
+      return true;
     } on AddressGeocodingException catch (error) {
       if (mounted) setState(() => _error = error.message);
+      return false;
     } finally {
       if (mounted) setState(() => _isGeocoding = false);
     }
   }
 
-  void _save() {
-    final address = _address.text.trim();
-    if (_name.text.trim().isEmpty || _address.text.trim().isEmpty) {
+  Future<void> _save() async {
+    final parts = _addressParts;
+    if (_name.text.trim().isEmpty ||
+        parts.address.isEmpty ||
+        parts.city.isEmpty ||
+        parts.province.isEmpty ||
+        parts.country.isEmpty) {
       setState(() => _error = 'Completa el nombre y la dirección.');
+      return;
+    }
+    if (!await _findCoordinates()) {
       return;
     }
     if (_latitude == null ||
         _longitude == null ||
-        _resolvedAddress != address) {
-      setState(
-        () => _error = 'Busca la dirección para obtener sus coordenadas.',
-      );
+        _resolvedAddress != parts.displayAddress) {
+      setState(() => _error = 'No fue posible obtener las coordenadas.');
       return;
     }
+    if (!mounted) return;
     Navigator.pop(context, {
       'name': _name.text.trim(),
-      'address': address,
+      'address': parts.displayAddress,
       'latitude': _latitude,
       'longitude': _longitude,
       'radius_meters': _radiusMeters,
@@ -3391,24 +3552,87 @@ class _LocationEditorState extends State<_LocationEditor> {
                 ),
               ),
               const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: _isGeocoding ? null : _findCoordinates,
-                  icon: _isGeocoding
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.location_searching),
-                  label: LocalizedText(
-                    _isGeocoding
-                        ? 'Buscando dirección...'
-                        : 'Obtener coordenadas',
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _city,
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Ciudad',
+                          Localizations.localeOf(context),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _province,
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Provincia',
+                          Localizations.localeOf(context),
+                        ),
+                        hintText: 'Ontario',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _country,
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'País',
+                          Localizations.localeOf(context),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _postalCode,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: InputDecoration(
+                        labelText: translateUiText(
+                          'Código postal',
+                          Localizations.localeOf(context),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_isGeocoding) ...[
+                const SizedBox(height: 10),
+                const Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: LocalizedText(
+                        'Buscando dirección automáticamente...',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (_latitude != null && _longitude != null) ...[
                 const SizedBox(height: 8),
                 Align(
@@ -3439,6 +3663,7 @@ class _LocationEditorState extends State<_LocationEditor> {
               const SizedBox(height: 12),
               TextField(
                 controller: _timezone,
+                enabled: false,
                 decoration: InputDecoration(
                   labelText: translateUiText(
                     'Zona horaria',
@@ -3714,9 +3939,7 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
                     child: TextField(
                       controller: _clockInTime,
                       keyboardType: TextInputType.datetime,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(5),
-                      ],
+                      inputFormatters: [LengthLimitingTextInputFormatter(5)],
                       decoration: InputDecoration(
                         labelText: translateUiText(
                           'Hora (HH:mm)',
@@ -3743,9 +3966,7 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
                     child: TextField(
                       controller: _clockOutTime,
                       keyboardType: TextInputType.datetime,
-                      inputFormatters: [
-                        LengthLimitingTextInputFormatter(5),
-                      ],
+                      inputFormatters: [LengthLimitingTextInputFormatter(5)],
                       decoration: InputDecoration(
                         labelText: translateUiText(
                           'Hora (HH:mm)',
@@ -3761,10 +3982,7 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
               Text(
                 '${translateUiText('Zona horaria de la sucursal', Localizations.localeOf(context))}: '
                 '${widget.shift['timezone'] ?? 'UTC'}',
-                style: const TextStyle(
-                  color: Color(0xFF687A73),
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
               ),
               const SizedBox(height: 12),
               TextField(

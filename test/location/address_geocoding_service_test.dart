@@ -5,6 +5,33 @@ import 'package:http/testing.dart';
 
 void main() {
   group('AddressGeocodingService', () {
+    test('builds geocoding and display addresses from separate fields', () {
+      const parts = LocationAddressParts(
+        address: '123 Main Street',
+        city: 'Toronto',
+        province: 'Ontario',
+        country: 'Canada',
+        postalCode: 'M5V 2T6',
+      );
+
+      expect(
+        parts.geocodingQuery,
+        '123 Main Street, Toronto, Ontario, Canada',
+      );
+      expect(
+        parts.displayAddress,
+        '123 Main Street, Toronto, Ontario M5V 2T6, Canada',
+      );
+    });
+
+    test('infers Canadian jurisdiction and time zone from province', () {
+      expect(inferLocationJurisdiction('British Columbia'), 'BC');
+      expect(inferLocationTimezone('British Columbia'), 'America/Vancouver');
+      expect(inferLocationJurisdiction('Nova Scotia'), 'NS');
+      expect(inferLocationTimezone('Nova Scotia'), 'America/Halifax');
+      expect(inferLocationJurisdiction('Quebec'), 'QC');
+    });
+
     test('returns coordinates for the first address match', () async {
       final client = MockClient((request) async {
         expect(request.url.host, 'nominatim.openstreetmap.org');

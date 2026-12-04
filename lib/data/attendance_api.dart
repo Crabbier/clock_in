@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../location/device_location_service.dart';
+import 'api_retry.dart';
 
 class ClockResult {
   const ClockResult({
@@ -81,18 +82,19 @@ class AttendanceApi {
     }
 
     try {
-      final response = await _client
-          .post(
-            uri.resolve('clock-events'),
-            headers: const {'content-type': 'application/json'},
-            body: jsonEncode({
-              'pin': pin,
-              'latitude': location.latitude,
-              'longitude': location.longitude,
-              'accuracy_m': location.accuracyMeters,
-            }),
-          )
-          .timeout(const Duration(seconds: 20));
+      final response = await ApiRetry.send(
+        client: _client,
+        method: 'POST',
+        uri: uri.resolve('clock-events'),
+        headers: const {'content-type': 'application/json'},
+        body: jsonEncode({
+          'pin': pin,
+          'latitude': location.latitude,
+          'longitude': location.longitude,
+          'accuracy_m': location.accuracyMeters,
+        }),
+        timeout: const Duration(seconds: 20),
+      );
       final payload = jsonDecode(response.body);
       if (payload is! Map<String, dynamic>) {
         throw const ClockApiException(

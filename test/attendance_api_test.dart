@@ -85,4 +85,43 @@ void main() {
       ),
     );
   });
+
+  test('retries a transient clock-event failure', () async {
+    var attempts = 0;
+    final api = AttendanceApi(
+      baseUrl: 'https://api.example.test/api/v1',
+      client: MockClient((_) async {
+        attempts++;
+        if (attempts == 1) {
+          return http.Response(
+            jsonEncode({
+              'error': 'temporary_unavailable',
+              'message': 'Try again.',
+            }),
+            503,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'action': 'clocked_in',
+            'employee_name': 'Test Employee',
+            'recorded_at': '2026-11-14T20:00:00Z',
+          }),
+          201,
+        );
+      }),
+    );
+
+    final result = await api.clock(
+      pin: '123456',
+      location: const DeviceLocation(
+        latitude: 43.65,
+        longitude: -79.38,
+        accuracyMeters: 10,
+      ),
+    );
+
+    expect(attempts, 2);
+    expect(result.action, 'clocked_in');
+  });
 }

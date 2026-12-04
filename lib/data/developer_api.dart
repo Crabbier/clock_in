@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_retry.dart';
+
 class DeveloperApiException implements Exception {
   const DeveloperApiException(this.message);
 
@@ -169,13 +171,14 @@ class DeveloperApi {
     if (authenticated) headers['authorization'] = 'Bearer $_token';
 
     try {
-      final request = http.Request(method, baseUri.resolve(path))
-        ..headers.addAll(headers);
-      if (body != null) request.body = jsonEncode(body);
-      final streamed = await _client
-          .send(request)
-          .timeout(const Duration(seconds: 20));
-      final response = await http.Response.fromStream(streamed);
+      final response = await ApiRetry.send(
+        client: _client,
+        method: method,
+        uri: baseUri.resolve(path),
+        headers: headers,
+        body: body == null ? null : jsonEncode(body),
+        timeout: const Duration(seconds: 20),
+      );
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {
         throw const DeveloperApiException(

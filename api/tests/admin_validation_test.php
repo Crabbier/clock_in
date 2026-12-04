@@ -48,4 +48,14 @@ if (!$rejectedInvalidDate) {
     throw new RuntimeException('Invalid calendar dates must be rejected.');
 }
 
+$adminSource = file_get_contents(dirname(__DIR__) . '/src/admin.php');
+if (!is_string($adminSource)) {
+    throw new RuntimeException('Could not read the admin API source.');
+}
+if (str_contains($adminSource, 'l.organization_id = e.organization_id')) {
+    throw new RuntimeException(
+        'Employee authorization must not reference an outer employee alias in a JOIN ON clause.'
+    );
+}
+
 fwrite(STDOUT, "Admin validation tests passed.\n");

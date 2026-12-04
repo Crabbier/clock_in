@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'api_retry.dart';
+
 class EmployeeApiException implements Exception {
   const EmployeeApiException(this.message, {this.code});
 
@@ -148,10 +150,13 @@ class EmployeeApi {
     if (authenticated) headers['authorization'] = 'Bearer $_token';
 
     try {
-      final request = http.Request(method, uri)..headers.addAll(headers);
-      if (body != null) request.body = jsonEncode(body);
-      final response = await http.Response.fromStream(
-        await _client.send(request).timeout(const Duration(seconds: 20)),
+      final response = await ApiRetry.send(
+        client: _client,
+        method: method,
+        uri: uri,
+        headers: headers,
+        body: body == null ? null : jsonEncode(body),
+        timeout: const Duration(seconds: 20),
       );
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {

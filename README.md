@@ -563,3 +563,10 @@ Run PHP syntax checks on the API files with:
 ```powershell
 Get-ChildItem api -Recurse -Filter *.php | ForEach-Object { php -l $_.FullName }
 ```
+
+After uploading migrations, verify the deployed database from the private API
+directory with:
+
+```sh
+php bin/check_schema.php
+```

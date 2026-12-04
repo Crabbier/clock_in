@@ -316,6 +316,17 @@ function require_admin_role(array $user, string $requiredRole): void
     }
 }
 
+function lock_organization(int $organizationId): void
+{
+    $query = database()->prepare(
+        'SELECT id FROM organizations WHERE id = :organization_id FOR UPDATE'
+    );
+    $query->execute(['organization_id' => $organizationId]);
+    if ($query->fetchColumn() === false) {
+        throw new RuntimeException('The organization does not exist.');
+    }
+}
+
 function assert_plan_capacity(int $organizationId, string $resource): void
 {
     if (!database()->inTransaction()) {
@@ -350,17 +361,6 @@ function assert_plan_capacity(int $organizationId, string $resource): void
     }
     if ($limit === null) {
         return;
-    }
-
-    function lock_organization(int $organizationId): void
-    {
-        $query = database()->prepare(
-            'SELECT id FROM organizations WHERE id = :organization_id FOR UPDATE'
-        );
-        $query->execute(['organization_id' => $organizationId]);
-        if ($query->fetchColumn() === false) {
-            throw new RuntimeException('The organization does not exist.');
-        }
     }
 
     $table = $resource === 'locations' ? 'locations' : 'employees';
@@ -433,9 +433,6 @@ function assert_employee_access(array $user, int $employeeId): void
                    SELECT 1
                    FROM employee_locations AS el
                    INNER JOIN admin_locations AS al ON al.location_id = el.location_id
-                   INNER JOIN locations AS l
-                     ON l.id = el.location_id
-                    AND l.organization_id = e.organization_id
                    WHERE el.employee_id = e.id
                      AND al.admin_user_id = :admin_user_id
                )
@@ -696,9 +693,6 @@ function list_employees(array $user): array
         $sql .= ' AND EXISTS (
                     SELECT 1 FROM employee_locations el
                     INNER JOIN admin_locations al ON al.location_id = el.location_id
-                    INNER JOIN locations l
-                      ON l.id = el.location_id
-                     AND l.organization_id = e.organization_id
                     WHERE el.employee_id = e.id AND al.admin_user_id = :admin_user_id
                   )';
         $params['admin_user_id'] = $user['id'];
