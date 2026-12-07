@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Retry read-only HTTP requests by default, but never automatically repeat
+  attendance or other write requests without an idempotency guarantee.
+- Warn kiosk users to verify their shift after an ambiguous attendance failure
+  instead of encouraging an immediate retry.
+- Let admins correct a location's suggested time zone and preserve custom
+  time zones when editing locations.
+
 ## 2026-12-03
 
 - Fixed the organization lock helper in `api/src/admin.php` so it is available

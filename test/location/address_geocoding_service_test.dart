@@ -14,10 +14,7 @@ void main() {
         postalCode: 'M5V 2T6',
       );
 
-      expect(
-        parts.geocodingQuery,
-        '123 Main Street, Toronto, Ontario, Canada',
-      );
+      expect(parts.geocodingQuery, '123 Main Street, Toronto, Ontario, Canada');
       expect(
         parts.displayAddress,
         '123 Main Street, Toronto, Ontario M5V 2T6, Canada',
@@ -30,6 +27,37 @@ void main() {
       expect(inferLocationJurisdiction('Nova Scotia'), 'NS');
       expect(inferLocationTimezone('Nova Scotia'), 'America/Halifax');
       expect(inferLocationJurisdiction('Quebec'), 'QC');
+    });
+
+    test('preserves custom time zones when province changes', () {
+      expect(
+        timezoneForProvinceChange(
+          'America/Atikokan',
+          'America/Toronto',
+          'Quebec',
+        ),
+        'America/Atikokan',
+      );
+      expect(
+        timezoneForProvinceChange('America/Vancouver', 'America/Vancouver', ''),
+        'America/Vancouver',
+      );
+      expect(
+        timezoneForProvinceChange(
+          'America/Vancouver',
+          'America/Vancouver',
+          'Al',
+        ),
+        'America/Toronto',
+      );
+      expect(
+        timezoneForProvinceChange(
+          'America/Toronto',
+          'America/Toronto',
+          'Alberta',
+        ),
+        'America/Edmonton',
+      );
     });
 
     test('returns coordinates for the first address match', () async {

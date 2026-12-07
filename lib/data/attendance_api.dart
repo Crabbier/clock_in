@@ -57,6 +57,9 @@ class AttendanceApi {
   AttendanceApi({required this.baseUrl, http.Client? client})
     : _client = client ?? http.Client();
 
+  static const _uncertainResultMessage =
+      'Attendance may have been recorded. Ask a manager to check your shift before trying again.';
+
   final String baseUrl;
   final http.Client _client;
 
@@ -95,6 +98,9 @@ class AttendanceApi {
         }),
         timeout: const Duration(seconds: 20),
       );
+      if (response.statusCode == 408 || response.statusCode >= 500) {
+        throw const ClockApiException(_uncertainResultMessage);
+      }
       final payload = jsonDecode(response.body);
       if (payload is! Map<String, dynamic>) {
         throw const ClockApiException(
@@ -113,19 +119,13 @@ class AttendanceApi {
     } on ClockApiException {
       rethrow;
     } on TimeoutException {
-      throw const ClockApiException(
-        'The server took too long to respond. Please try again.',
-      );
+      throw const ClockApiException(_uncertainResultMessage);
     } on SocketException {
-      throw const ClockApiException(
-        'Could not reach the attendance server. Check the network and try again.',
-      );
+      throw const ClockApiException(_uncertainResultMessage);
     } on http.ClientException {
-      throw const ClockApiException(
-        'Could not connect to the attendance server. Check the network and try again.',
-      );
+      throw const ClockApiException(_uncertainResultMessage);
     } on FormatException {
-      throw const ClockApiException('The server returned an invalid response.');
+      throw const ClockApiException(_uncertainResultMessage);
     }
   }
 }

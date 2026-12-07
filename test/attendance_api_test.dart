@@ -86,42 +86,70 @@ void main() {
     );
   });
 
-  test('retries a transient clock-event failure', () async {
+  test('does not repeat a clock event after a server failure', () async {
     var attempts = 0;
     final api = AttendanceApi(
       baseUrl: 'https://api.example.test/api/v1',
       client: MockClient((_) async {
         attempts++;
-        if (attempts == 1) {
-          return http.Response(
-            jsonEncode({
-              'error': 'temporary_unavailable',
-              'message': 'Try again.',
-            }),
-            503,
-          );
-        }
         return http.Response(
           jsonEncode({
-            'action': 'clocked_in',
-            'employee_name': 'Test Employee',
-            'recorded_at': '2026-11-14T20:00:00Z',
+            'error': 'temporary_unavailable',
+            'message': 'Try again.',
           }),
-          201,
+          503,
         );
       }),
     );
 
-    final result = await api.clock(
-      pin: '123456',
-      location: const DeviceLocation(
-        latitude: 43.65,
-        longitude: -79.38,
-        accuracyMeters: 10,
+    await expectLater(
+      api.clock(
+        pin: '123456',
+        location: const DeviceLocation(
+          latitude: 43.65,
+          longitude: -79.38,
+          accuracyMeters: 10,
+        ),
+      ),
+      throwsA(
+        isA<ClockApiException>().having(
+          (error) => error.message,
+          'message',
+          contains('check your shift'),
+        ),
       ),
     );
 
-    expect(attempts, 2);
-    expect(result.action, 'clocked_in');
+    expect(attempts, 1);
+  });
+
+  test('does not repeat a clock event when the response is lost', () async {
+    var attempts = 0;
+    final api = AttendanceApi(
+      baseUrl: 'https://api.example.test/api/v1',
+      client: MockClient((_) async {
+        attempts++;
+        throw http.ClientException('Response lost after commit');
+      }),
+    );
+
+    await expectLater(
+      api.clock(
+        pin: '123456',
+        location: const DeviceLocation(
+          latitude: 43.65,
+          longitude: -79.38,
+          accuracyMeters: 10,
+        ),
+      ),
+      throwsA(
+        isA<ClockApiException>().having(
+          (error) => error.message,
+          'message',
+          contains('check your shift'),
+        ),
+      ),
+    );
+    expect(attempts, 1);
   });
 }

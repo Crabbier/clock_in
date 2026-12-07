@@ -13,9 +13,13 @@ class ApiRetry {
     required Duration timeout,
     Map<String, String>? headers,
     String? body,
-    int maxAttempts = defaultMaxAttempts,
+    int? maxAttempts,
   }) async {
-    final attempts = maxAttempts < 1 ? 1 : maxAttempts;
+    final safeToRetry =
+        method == 'GET' || method == 'HEAD' || method == 'OPTIONS';
+    final requestedAttempts =
+        maxAttempts ?? (safeToRetry ? defaultMaxAttempts : 1);
+    final attempts = requestedAttempts < 1 ? 1 : requestedAttempts;
 
     for (var attempt = 1; attempt <= attempts; attempt++) {
       try {

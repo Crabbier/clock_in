@@ -99,6 +99,17 @@ String inferLocationTimezone(String province) {
   };
 }
 
+String timezoneForProvinceChange(
+  String currentTimezone,
+  String previousSuggestedTimezone,
+  String province,
+) {
+  if (province.isEmpty || currentTimezone != previousSuggestedTimezone) {
+    return currentTimezone;
+  }
+  return inferLocationTimezone(province);
+}
+
 class AddressGeocodingService {
   AddressGeocodingService({http.Client? client})
     : _client = client ?? http.Client(),

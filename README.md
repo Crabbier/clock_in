@@ -13,8 +13,8 @@ REST API and MySQL/MariaDB.
 - Database foundations for organization-scoped data, a seeded Starter/Team
   plan catalog, limits for active locations and employees, and
   the per-manager/location permission matrix.
-- Multiple work locations with GPS geofences and `America/Toronto` as the
-  location form's default time zone.
+- Multiple work locations with GPS geofences and a province-based suggested
+  time zone that can be corrected for local exceptions.
 - Employees can clock only at assigned locations; the API selects a matching
   location from device GPS and requires clock-out at the same location.
 - English-default trilingual English/French/Spanish kiosk, admin portal, and
@@ -151,10 +151,11 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
      --dart-define=API_BASE_URL=http://localhost:8080/api/v1/ `
      --dart-define=ALLOW_HTTP=true
    ```
-6. Sign in, create each work location by entering its address and selecting
-   **Obtener coordenadas**. The portal looks up the location with OpenStreetMap
+6. Sign in and create each work location by entering its address. The portal
+   looks up the location with OpenStreetMap
    and uses default geofence settings of a 500 m radius and 100 m maximum GPS
-   accuracy. The time zone defaults to `America/Toronto`; choose the correct
+   accuracy. Verify the suggested time zone and correct it if the location
+   uses a different one; choose the correct
    employment jurisdiction for each location. Then add employees and assign
    them to one or more active locations. Employee PINs are shown once after
    creation.

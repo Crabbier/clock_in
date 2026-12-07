@@ -1229,6 +1229,14 @@ class _AdminScreenState extends State<AdminScreen> {
   };
 
   Widget _buildShiftsPage() {
+    final shiftsByEmployee = <String, List<Map<String, dynamic>>>{};
+    for (final shift in _shifts) {
+      final employeeName = shift['employee_name'] as String? ?? '';
+      final employeeId = shift['employee_id'];
+      final key = employeeId == null ? 'name:$employeeName' : 'id:$employeeId';
+      shiftsByEmployee.putIfAbsent(key, () => []).add(shift);
+    }
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
@@ -1317,96 +1325,110 @@ class _AdminScreenState extends State<AdminScreen> {
             message: 'Prueba otro filtro o actualiza la lista.',
           )
         else
-          ..._shifts.map(_shiftCard),
+          ...shiftsByEmployee.entries.map(
+            (entry) => _employeeShiftsCard(entry.key, entry.value),
+          ),
       ],
     );
   }
 
-  Widget _shiftCard(Map<String, dynamic> shift) {
-    final isOpen = shift['clocked_out_at_utc'] == null;
+  Widget _employeeShiftsCard(
+    String employeeKey,
+    List<Map<String, dynamic>> shifts,
+  ) {
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         side: const BorderSide(color: Color(0xFFE3EBE7)),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: LocalizedText(
-                    shift['employee_name'] as String? ?? '',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                _StatusPill(
-                  label: isOpen ? 'Abierto' : 'Cerrado',
-                  active: isOpen,
-                ),
-                const SizedBox(width: 4),
-                PopupMenuButton<String>(
-                  tooltip: translateUiText(
-                    'Acciones del turno',
-                    Localizations.localeOf(context),
-                  ),
-                  onSelected: (action) {
-                    if (action == 'adjust') _adjustShift(shift);
-                    if (action == 'history') _showAdjustments(shift);
-                  },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(
-                      value: 'adjust',
-                      child: ListTile(
-                        leading: Icon(Icons.edit_calendar_outlined),
-                        title: LocalizedText('Corregir turno'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'history',
-                      child: ListTile(
-                        leading: Icon(Icons.history),
-                        title: LocalizedText('Ver auditoría'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            LocalizedText(
-              '${shift['location_name']} · ${shift['timezone']}',
-              style: const TextStyle(color: Color(0xFF687A73)),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 18,
-              runSpacing: 8,
-              children: [
-                _ShiftTime(
-                  label: 'Entrada',
-                  value: shift['clocked_in_at_local'] as String? ?? '—',
-                ),
-                _ShiftTime(
-                  label: 'Salida',
-                  value: shift['clocked_out_at_local'] as String? ?? 'En curso',
-                ),
-                _ShiftTime(label: 'Horas', value: '${shift['hours_worked']} h'),
-              ],
-            ),
-          ],
+      child: ExpansionTile(
+        key: PageStorageKey<String>(employeeKey),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+        childrenPadding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+        visualDensity: VisualDensity.compact,
+        title: LocalizedText(
+          shifts.first['employee_name'] as String? ?? '',
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
+        children: [
+          for (var index = 0; index < shifts.length; index++) ...[
+            if (index > 0) const Divider(height: 1, indent: 12, endIndent: 12),
+            _shiftRow(shifts[index]),
+          ],
+        ],
       ),
     );
+  }
+
+  Widget _shiftRow(Map<String, dynamic> shift) {
+    final clockInValue = shift['clocked_in_at_local'] as String? ?? '—';
+    final clockIn = _compactShiftTime(clockInValue);
+    final clockOutValue = shift['clocked_out_at_local'] as String?;
+    final crossesDate =
+        clockOutValue != null &&
+        clockInValue.split(' ').first != clockOutValue.split(' ').first;
+    final clockOut = clockOutValue == null
+        ? translateUiText('En curso', Localizations.localeOf(context))
+        : _compactShiftTime(clockOutValue, includeDate: crossesDate);
+    final location = shift['location_name'] as String? ?? '';
+
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+      title: Text(
+        '$clockIn → $clockOut',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+      subtitle: location.isEmpty
+          ? null
+          : LocalizedText(
+              location,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: Color(0xFF687A73)),
+            ),
+      trailing: PopupMenuButton<String>(
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+        tooltip: translateUiText(
+          'Acciones del turno',
+          Localizations.localeOf(context),
+        ),
+        onSelected: (action) {
+          if (action == 'adjust') _adjustShift(shift);
+          if (action == 'history') _showAdjustments(shift);
+        },
+        itemBuilder: (context) => const [
+          PopupMenuItem(
+            value: 'adjust',
+            child: ListTile(
+              leading: Icon(Icons.edit_calendar_outlined),
+              title: LocalizedText('Corregir turno'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+          PopupMenuItem(
+            value: 'history',
+            child: ListTile(
+              leading: Icon(Icons.history),
+              title: LocalizedText('Ver auditoría'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _compactShiftTime(String value, {bool includeDate = true}) {
+    final parts = value.split(' ');
+    if (parts.length < 2) return value;
+    return includeDate ? '${parts[0]} ${parts[1]}' : parts[1];
   }
 
   Widget _buildLeaveRequestsPage() {
@@ -3243,6 +3265,7 @@ class _LocationEditorState extends State<_LocationEditor> {
   bool _isActive = true;
   bool _isGeocoding = false;
   String _jurisdiction = 'ON';
+  late String _lastSuggestedTimezone;
   String _quebecEasterHoliday = 'good_friday';
   String? _error;
 
@@ -3257,6 +3280,7 @@ class _LocationEditorState extends State<_LocationEditor> {
     _address = TextEditingController(text: existingAddress.address);
     _city = TextEditingController(text: existingAddress.city);
     _province = TextEditingController(text: existingAddress.province);
+    _lastSuggestedTimezone = inferLocationTimezone(_province.text);
     _country = TextEditingController(
       text: existingAddress.country.isEmpty
           ? 'Canada'
@@ -3283,9 +3307,6 @@ class _LocationEditorState extends State<_LocationEditor> {
           location['timezone'] as String? ??
           inferLocationTimezone(_province.text),
     );
-    if (_province.text.trim().isNotEmpty) {
-      _timezone.text = inferLocationTimezone(_province.text);
-    }
     _quebecEasterHoliday =
         location['quebec_easter_holiday'] as String? ?? 'good_friday';
     _isActive = location['is_active'] as bool? ?? true;
@@ -3410,13 +3431,15 @@ class _LocationEditorState extends State<_LocationEditor> {
     final province = _province.text.trim();
     if (province.isNotEmpty) {
       final jurisdiction = inferLocationJurisdiction(province);
-      final timezone = inferLocationTimezone(province);
       if (_jurisdiction != jurisdiction) {
         _jurisdiction = jurisdiction;
       }
-      if (_timezone.text != timezone) {
-        _timezone.text = timezone;
-      }
+      _timezone.text = timezoneForProvinceChange(
+        _timezone.text,
+        _lastSuggestedTimezone,
+        province,
+      );
+      _lastSuggestedTimezone = inferLocationTimezone(province);
     }
     if (mounted) {
       setState(() => _error = null);
@@ -3492,6 +3515,10 @@ class _LocationEditorState extends State<_LocationEditor> {
         parts.province.isEmpty ||
         parts.country.isEmpty) {
       setState(() => _error = 'Completa el nombre y la dirección.');
+      return;
+    }
+    if (_timezone.text.trim().isEmpty) {
+      setState(() => _error = 'Selecciona una zona horaria válida.');
       return;
     }
     if (!await _findCoordinates()) {
@@ -3663,7 +3690,6 @@ class _LocationEditorState extends State<_LocationEditor> {
               const SizedBox(height: 12),
               TextField(
                 controller: _timezone,
-                enabled: false,
                 decoration: InputDecoration(
                   labelText: translateUiText(
                     'Zona horaria',
@@ -3671,6 +3697,10 @@ class _LocationEditorState extends State<_LocationEditor> {
                   ),
                   hintText: translateUiText(
                     'America/Toronto',
+                    Localizations.localeOf(context),
+                  ),
+                  helperText: translateUiText(
+                    'Zona sugerida por provincia; comprueba y corrige si es necesario.',
                     Localizations.localeOf(context),
                   ),
                   border: OutlineInputBorder(),

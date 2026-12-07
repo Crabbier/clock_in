@@ -66,4 +66,38 @@ void main() {
     expect(attempts, 1);
     expect(response.statusCode, 401);
   });
+
+  test('does not retry a write after a server error', () async {
+    var attempts = 0;
+    final response = await ApiRetry.send(
+      client: MockClient((_) async {
+        attempts++;
+        return http.Response('{"error":"temporary_unavailable"}', 503);
+      }),
+      method: 'POST',
+      uri: Uri.parse('https://api.example.test/clock-events'),
+      timeout: const Duration(seconds: 5),
+    );
+
+    expect(attempts, 1);
+    expect(response.statusCode, 503);
+  });
+
+  test('does not retry a write after a network failure', () async {
+    var attempts = 0;
+    await expectLater(
+      ApiRetry.send(
+        client: MockClient((_) async {
+          attempts++;
+          throw http.ClientException('Response lost');
+        }),
+        method: 'PATCH',
+        uri: Uri.parse('https://api.example.test/locations/1'),
+        timeout: const Duration(seconds: 5),
+      ),
+      throwsA(isA<http.ClientException>()),
+    );
+
+    expect(attempts, 1);
+  });
 }

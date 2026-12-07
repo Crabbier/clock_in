@@ -812,6 +812,19 @@ const Map<String, Map<String, String>> _translations = {
     'fr': 'Fuseau horaire',
     'es': 'Zona horaria',
   },
+  'Zona sugerida por provincia; comprueba y corrige si es necesario.': {
+    'en': 'Suggested from province; check and correct if needed.',
+    'fr': 'Suggéré selon la province; vérifiez et corrigez au besoin.',
+    'es': 'Zona sugerida por provincia; comprueba y corrige si es necesario.',
+  },
+  'Attendance may have been recorded. Ask a manager to check your shift before trying again.': {
+    'en':
+        'Attendance may have been recorded. Ask a manager to check your shift before trying again.',
+    'fr':
+        'La présence a peut-être été enregistrée. Demandez à un responsable de vérifier votre quart avant de réessayer.',
+    'es':
+        'Es posible que se haya registrado la asistencia. Pide a un encargado que verifique tu turno antes de reintentar.',
+  },
   'Obtener coordenadas': {
     'en': 'Find coordinates',
     'fr': 'Obtenir les coordonnées',
