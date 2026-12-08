@@ -454,6 +454,7 @@ function list_admin_locations(array $user): array
 {
     $sql = 'SELECT l.id, l.name, l.address, l.latitude, l.longitude,
                    l.radius_meters, l.max_accuracy_meters, l.timezone,
+                   l.location_verification_required,
                    l.jurisdiction, l.quebec_easter_holiday, l.is_active
             FROM locations AS l';
     $params = [];
@@ -483,6 +484,9 @@ function normalize_location(array $location): array
         'longitude' => (float) $location['longitude'],
         'radius_meters' => (float) $location['radius_meters'],
         'max_accuracy_meters' => (float) $location['max_accuracy_meters'],
+        'location_verification_required' => $location['location_verification_required'] === null
+            ? null
+            : (bool) $location['location_verification_required'],
         'timezone' => $location['timezone'],
         'jurisdiction' => $location['jurisdiction'],
         'quebec_easter_holiday' => $location['quebec_easter_holiday'],
@@ -504,6 +508,7 @@ function validate_location_data(array $payload): array
     $longitude = (float) $payload['longitude'];
     $radius = (float) $payload['radius_meters'];
     $maxAccuracy = (float) $payload['max_accuracy_meters'];
+    $locationVerificationRequired = $payload['location_verification_required'] ?? null;
     $timezone = $payload['timezone'] ?? 'America/Toronto';
     $jurisdiction = $payload['jurisdiction'] ?? 'ON';
     $quebecEasterHoliday = $payload['quebec_easter_holiday'] ?? 'good_friday';
@@ -513,6 +518,13 @@ function validate_location_data(array $payload): array
     ];
     if (!is_string($timezone) || $name === '' || strlen($name) > 120 || $address === '' || strlen($address) > 255) {
         throw new ApiException(400, 'invalid_location', 'Enter a valid location name and address.');
+    }
+    if ($locationVerificationRequired !== null && !is_bool($locationVerificationRequired)) {
+        throw new ApiException(
+            400,
+            'invalid_location_policy',
+            'Location validation must be required, not required, or inherited.'
+        );
     }
     if (!is_string($jurisdiction) || !in_array($jurisdiction, $validJurisdictions, true)) {
         throw new ApiException(400, 'invalid_jurisdiction', 'Choose a supported Canadian employment jurisdiction.');
@@ -552,6 +564,9 @@ function validate_location_data(array $payload): array
         'longitude' => $longitude,
         'radius_meters' => $radius,
         'max_accuracy_meters' => $maxAccuracy,
+        'location_verification_required' => $locationVerificationRequired === null
+            ? null
+            : ($locationVerificationRequired ? 1 : 0),
         'timezone' => $timezone,
         'jurisdiction' => $jurisdiction,
         'quebec_easter_holiday' => $quebecEasterHoliday,
@@ -561,6 +576,19 @@ function validate_location_data(array $payload): array
 function create_location(array $payload, array $user): array
 {
     $location = validate_location_data($payload);
+    if (
+        $location['location_verification_required'] === 1 &&
+        !organization_has_plan_feature(
+            (int) $user['organization_id'],
+            'location_verification'
+        )
+    ) {
+        throw new ApiException(
+            403,
+            'feature_not_available',
+            'GPS location verification is not available on the current plan.'
+        );
+    }
     $pdo = database();
     $pdo->beginTransaction();
     try {
@@ -569,11 +597,12 @@ function create_location(array $payload, array $user): array
         $insert = $pdo->prepare(
             'INSERT INTO locations (
                 organization_id, name, address, latitude, longitude, radius_meters,
-                max_accuracy_meters, timezone, jurisdiction, quebec_easter_holiday
+                max_accuracy_meters, location_verification_required, timezone,
+                jurisdiction, quebec_easter_holiday
              ) VALUES (
                 :organization_id, :name, :address, :latitude, :longitude, :radius_meters,
-                :max_accuracy_meters, :timezone, :jurisdiction,
-                :quebec_easter_holiday
+                :max_accuracy_meters, :location_verification_required,
+                :timezone, :jurisdiction, :quebec_easter_holiday
              )'
         );
         $insert->execute($location);
@@ -607,7 +636,7 @@ function update_location(int $locationId, array $payload, array $user): array
             lock_organization((int) $user['organization_id']);
         }
         $current = $pdo->prepare(
-            'SELECT is_active FROM locations
+            'SELECT is_active, location_verification_required FROM locations
              WHERE id = :id AND organization_id = :organization_id
              FOR UPDATE'
         );
@@ -615,11 +644,28 @@ function update_location(int $locationId, array $payload, array $user): array
             'id' => $locationId,
             'organization_id' => $user['organization_id'],
         ]);
-        $currentActive = $current->fetchColumn();
-        if ($currentActive === false) {
+        $currentLocation = $current->fetch();
+        if ($currentLocation === false) {
             throw new ApiException(404, 'location_not_found', 'The work location was not found.');
         }
-        if ($isActive && !(bool) $currentActive) {
+        $preservesExistingGpsOverride =
+            $location['location_verification_required'] === 1 &&
+            (int) $currentLocation['location_verification_required'] === 1;
+        if (
+            $location['location_verification_required'] === 1 &&
+            !$preservesExistingGpsOverride &&
+            !organization_has_plan_feature(
+                (int) $user['organization_id'],
+                'location_verification'
+            )
+        ) {
+            throw new ApiException(
+                403,
+                'feature_not_available',
+                'GPS location verification is not available on the current plan.'
+            );
+        }
+        if ($isActive && !(bool) $currentLocation['is_active']) {
             assert_plan_capacity((int) $user['organization_id'], 'locations');
         }
         if (!$isActive) {
@@ -644,6 +690,7 @@ function update_location(int $locationId, array $payload, array $user): array
                  max_accuracy_meters = :max_accuracy_meters,
                  timezone = :timezone, jurisdiction = :jurisdiction,
                  quebec_easter_holiday = :quebec_easter_holiday,
+                 location_verification_required = :location_verification_required,
                  is_active = :is_active
              WHERE id = :id AND organization_id = :organization_id'
         );
@@ -1061,7 +1108,13 @@ function list_shifts(array $user): array
                    l.timezone AS location_timezone,
                    s.clocked_in_at_utc, s.clocked_out_at_utc,
                    s.clock_in_accuracy_meters, s.clock_in_distance_meters,
-                   s.clock_out_accuracy_meters, s.clock_out_distance_meters
+                   s.clock_out_accuracy_meters, s.clock_out_distance_meters,
+                   (SELECT e.validation_method FROM clock_events AS e
+                    WHERE e.shift_id = s.id AND e.event_type = \'clocked_in\'
+                    ORDER BY e.id LIMIT 1) AS clock_in_validation_method,
+                   (SELECT e.validation_method FROM clock_events AS e
+                    WHERE e.shift_id = s.id AND e.event_type = \'clocked_out\'
+                    ORDER BY e.id DESC LIMIT 1) AS clock_out_validation_method
             FROM shifts AS s
             INNER JOIN employees AS e ON e.id = s.employee_id
             LEFT JOIN locations AS l ON l.id = s.location_id
@@ -1119,14 +1172,20 @@ function list_shifts(array $user): array
                 'clocked_in_at_edit' => $clockInLocal->format(DateTimeInterface::ATOM),
                 'clocked_out_at_edit' => $clockOutLocal?->format(DateTimeInterface::ATOM),
                 'hours_worked' => round(max(0, $end->getTimestamp() - $clockIn->getTimestamp()) / 3600, 2),
-                'clock_in_accuracy_meters' => (float) $shift['clock_in_accuracy_meters'],
-                'clock_in_distance_meters' => (float) $shift['clock_in_distance_meters'],
+                'clock_in_accuracy_meters' => $shift['clock_in_accuracy_meters'] === null
+                    ? null
+                    : (float) $shift['clock_in_accuracy_meters'],
+                'clock_in_distance_meters' => $shift['clock_in_distance_meters'] === null
+                    ? null
+                    : (float) $shift['clock_in_distance_meters'],
                 'clock_out_accuracy_meters' => $shift['clock_out_accuracy_meters'] === null
                     ? null
                     : (float) $shift['clock_out_accuracy_meters'],
                 'clock_out_distance_meters' => $shift['clock_out_distance_meters'] === null
                     ? null
                     : (float) $shift['clock_out_distance_meters'],
+                'clock_in_validation_method' => $shift['clock_in_validation_method'] ?? 'geofence',
+                'clock_out_validation_method' => $shift['clock_out_validation_method'] ?? null,
             ];
         },
         $query->fetchAll()
@@ -1179,7 +1238,8 @@ function assert_shift_access(array $user, int $shiftId, bool $forUpdate = false)
 {
     $sql =
         'SELECT s.id, s.location_id, s.employee_id, s.clocked_in_at_utc,
-                s.clocked_out_at_utc, l.timezone AS location_timezone
+                s.clocked_out_at_utc, s.break_tracking_complete,
+                l.timezone AS location_timezone
          FROM shifts AS s
          INNER JOIN employees AS e ON e.id = s.employee_id
          LEFT JOIN locations AS l ON l.id = s.location_id
@@ -1236,6 +1296,34 @@ function adjust_shift(int $shiftId, array $payload, array $user): array
         }
         if ($newClockOut !== null && $newClockOut <= $newClockIn) {
             throw new ApiException(400, 'invalid_datetime', 'Clock-out must be later than clock-in.');
+        }
+        $breakConflict = $pdo->prepare(
+            'SELECT 1 FROM shift_breaks
+             WHERE shift_id = :shift_id
+               AND (
+                   started_at_utc < :new_clock_in
+                   OR (
+                       :clock_out_is_set = 1
+                       AND (
+                           ended_at_utc IS NULL
+                           OR ended_at_utc > :new_clock_out
+                       )
+                   )
+               )
+             LIMIT 1'
+        );
+        $breakConflict->execute([
+            'shift_id' => $shiftId,
+            'new_clock_in' => $newClockIn,
+            'clock_out_is_set' => $newClockOut === null ? 0 : 1,
+            'new_clock_out' => $newClockOut ?? '9999-12-31 23:59:59',
+        ]);
+        if ($breakConflict->fetchColumn() !== false) {
+            throw new ApiException(
+                409,
+                'shift_break_outside_shift',
+                'Adjust break times before moving the shift boundaries.'
+            );
         }
 
         $audit = $pdo->prepare(

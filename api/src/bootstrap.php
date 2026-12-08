@@ -65,11 +65,58 @@ function database(): PDO
     return $connection;
 }
 
+function organization_has_plan_feature(int $organizationId, string $featureCode): bool
+{
+    $query = database()->prepare(
+        'SELECT 1
+         FROM organization_subscriptions AS subscription
+         INNER JOIN plan_feature_entitlements AS entitlement
+           ON entitlement.plan_id = subscription.plan_id
+         WHERE subscription.organization_id = :organization_id
+           AND subscription.id = (
+               SELECT MAX(current_subscription.id)
+               FROM organization_subscriptions AS current_subscription
+               WHERE current_subscription.organization_id = :current_organization_id
+           )
+           AND subscription.status IN (\'trialing\', \'active\')
+           AND subscription.starts_at_utc <= UTC_TIMESTAMP(6)
+           AND (
+               subscription.ends_at_utc IS NULL
+               OR subscription.ends_at_utc >= UTC_TIMESTAMP(6)
+           )
+           AND entitlement.feature_code = :feature_code
+           AND entitlement.is_enabled = 1
+         ORDER BY subscription.starts_at_utc DESC, subscription.id DESC
+         LIMIT 1'
+    );
+    $query->execute([
+        'organization_id' => $organizationId,
+        'current_organization_id' => $organizationId,
+        'feature_code' => $featureCode,
+    ]);
+
+    return $query->fetchColumn() !== false;
+}
+
 function send_json(array $payload, int $status = 200): void
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+}
+
+function send_csv(string $content, string $filename, int $status = 200): void
+{
+    if (
+        $filename === '' ||
+        preg_match('/[^A-Za-z0-9._-]/', $filename) === 1
+    ) {
+        throw new RuntimeException('The CSV download filename is invalid.');
+    }
+    http_response_code($status);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    echo $content;
 }
 
 function read_json_request(): array

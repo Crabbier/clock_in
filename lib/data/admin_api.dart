@@ -62,6 +62,131 @@ class AdminApi {
     return _mapList(response['locations']);
   }
 
+  Future<Map<String, dynamic>> locationValidationPolicy() async {
+    return _request('GET', 'admin/location-validation-policy');
+  }
+
+  Future<Map<String, dynamic>> updateLocationValidationPolicy({
+    required bool isRequired,
+  }) async {
+    return _request(
+      'PATCH',
+      'admin/location-validation-policy',
+      body: {'required': isRequired},
+    );
+  }
+
+  Future<Map<String, dynamic>> employeeLocationValidationPolicy(
+    int employeeId,
+  ) async {
+    return _request(
+      'GET',
+      'admin/employees/$employeeId/location-validation-policy',
+    );
+  }
+
+  Future<Map<String, dynamic>> updateEmployeeLocationValidationPolicy({
+    required int employeeId,
+    required bool? isRequired,
+  }) async {
+    return _request(
+      'PATCH',
+      'admin/employees/$employeeId/location-validation-policy',
+      body: {'required': isRequired},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> scheduleCalendar({
+    required String from,
+    required String to,
+    int? locationId,
+  }) async {
+    final query = <String, String>{'from': from, 'to': to};
+    if (locationId != null) query['location_id'] = '$locationId';
+    final response = await _request(
+      'GET',
+      'admin/schedule/calendar',
+      queryParameters: query,
+    );
+    return _mapList(response['events']);
+  }
+
+  Future<int> createCalendarSpecialShifts({
+    required List<int> employeeIds,
+    required Map<String, dynamic> shift,
+  }) async {
+    final response = await _request(
+      'POST',
+      'admin/schedule/shifts',
+      body: {...shift, 'employee_ids': employeeIds},
+    );
+    final count = response['employees_affected'];
+    if (count is! num) {
+      throw const AdminApiException(
+        'The server returned an invalid schedule response.',
+      );
+    }
+    return count.toInt();
+  }
+
+  Future<int> createCalendarDayOffs({
+    required List<int> employeeIds,
+    required String shiftDate,
+    required String reason,
+    int? locationId,
+  }) async {
+    final response = await _request(
+      'POST',
+      'admin/schedule/day-offs',
+      body: {
+        'employee_ids': employeeIds,
+        'shift_date': shiftDate,
+        'reason': reason,
+        'location_id': locationId,
+      },
+    );
+    final count = response['employees_affected'];
+    if (count is! num) {
+      throw const AdminApiException(
+        'The server returned an invalid schedule response.',
+      );
+    }
+    return count.toInt();
+  }
+
+  Future<int> createScheduleClosure({
+    required String startDate,
+    required String endDate,
+    required String reason,
+    int? locationId,
+  }) async {
+    final response = await _request(
+      'POST',
+      'admin/schedule/closures',
+      body: {
+        'start_date': startDate,
+        'end_date': endDate,
+        'reason': reason,
+        'location_id': locationId,
+      },
+    );
+    final id = response['id'];
+    if (id is! num) {
+      throw const AdminApiException(
+        'The server returned an invalid closure response.',
+      );
+    }
+    return id.toInt();
+  }
+
+  Future<void> cancelCalendarDayOff(int id) async {
+    await _request('PATCH', 'admin/schedule/day-offs/$id', body: const {});
+  }
+
+  Future<void> cancelScheduleClosure(int id) async {
+    await _request('PATCH', 'admin/schedule/closures/$id', body: const {});
+  }
+
   Future<Map<String, dynamic>> createLocation(
     Map<String, dynamic> location,
   ) async {
@@ -133,6 +258,142 @@ class AdminApi {
       );
     }
     return count.toInt();
+  }
+
+  Future<Map<String, dynamic>?> payrollSchedule() async {
+    final response = await _request('GET', 'admin/pay-schedule');
+    final schedule = response['schedule'];
+    return schedule is Map<String, dynamic>
+        ? Map<String, dynamic>.from(schedule)
+        : null;
+  }
+
+  Future<Map<String, dynamic>> savePayrollSchedule(
+    Map<String, dynamic> schedule,
+  ) async {
+    final response = await _request(
+      'PUT',
+      'admin/pay-schedule',
+      body: schedule,
+    );
+    return _asMap(response['schedule']);
+  }
+
+  Future<Map<String, dynamic>> payrollPeriod(String onDate) async {
+    return _request(
+      'GET',
+      'admin/payroll/period',
+      queryParameters: {'on_date': onDate},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> payrollRuns({
+    String? from,
+    String? to,
+  }) async {
+    final query = <String, String>{};
+    if (from != null) query['from'] = from;
+    if (to != null) query['to'] = to;
+    final response = await _request(
+      'GET',
+      'admin/payroll/runs',
+      queryParameters: query,
+    );
+    return _mapList(response['runs']);
+  }
+
+  Future<Map<String, dynamic>> createPayrollRun(String onDate) async {
+    final response = await _request(
+      'POST',
+      'admin/payroll/runs',
+      body: {'on_date': onDate},
+    );
+    return _asMap(response);
+  }
+
+  Future<Map<String, dynamic>> payrollRun(int id) async {
+    return _request('GET', 'admin/payroll/runs/$id');
+  }
+
+  Future<Map<String, dynamic>> refreshPayrollRun(int id) async {
+    return _request('PATCH', 'admin/payroll/runs/$id/refresh', body: const {});
+  }
+
+  Future<Map<String, dynamic>> approvePayrollRun(
+    int id, {
+    required bool acceptReviewFlags,
+    String? reason,
+  }) async {
+    return _request(
+      'PATCH',
+      'admin/payroll/runs/$id/approve',
+      body: {'accept_review_flags': acceptReviewFlags, 'reason': reason},
+    );
+  }
+
+  Future<Map<String, dynamic>> lockPayrollRun(int id, {String? reason}) async {
+    return _request(
+      'PATCH',
+      'admin/payroll/runs/$id/lock',
+      body: {'reason': reason},
+    );
+  }
+
+  Future<String> exportPayrollRunCsv(int id) async {
+    if (!isConfigured) {
+      throw const AdminApiException('The API address is not configured.');
+    }
+    final normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
+    final baseUri = Uri.tryParse(normalizedBaseUrl);
+    if (baseUri == null || !baseUri.hasScheme || !baseUri.hasAuthority) {
+      throw const AdminApiException('The configured API address is invalid.');
+    }
+    if (baseUri.scheme != 'https' &&
+        !const bool.fromEnvironment('ALLOW_HTTP')) {
+      throw const AdminApiException(
+        'The API must use HTTPS. HTTP is allowed only for local development.',
+      );
+    }
+    final token = _token;
+    if (token == null) {
+      throw const AdminApiException('Sign in to continue.');
+    }
+    try {
+      final response = await ApiRetry.send(
+        client: _client,
+        method: 'GET',
+        uri: baseUri.resolve('admin/payroll/runs/$id/export.csv'),
+        headers: {'authorization': 'Bearer $token'},
+        timeout: const Duration(seconds: 30),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final payload = jsonDecode(response.body);
+        final message = payload is Map ? payload['message'] : null;
+        throw AdminApiException(
+          message is String
+              ? message
+              : 'The CSV export could not be completed.',
+        );
+      }
+      final bytes = response.bodyBytes;
+      final hasUtf8Bom =
+          bytes.length >= 3 &&
+          bytes[0] == 0xEF &&
+          bytes[1] == 0xBB &&
+          bytes[2] == 0xBF;
+      final csv = utf8.decode(bytes);
+      return hasUtf8Bom ? '\uFEFF$csv' : csv;
+    } on AdminApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const AdminApiException('The server took too long to respond.');
+    } on http.ClientException {
+      throw const AdminApiException(
+        'Could not connect to the server. Check your network and try again.',
+      );
+    } on FormatException {
+      throw const AdminApiException('The server returned an invalid response.');
+    }
   }
 
   Future<void> createEmployeeSpecialShift(
@@ -221,6 +482,74 @@ class AdminApi {
         'clocked_out_at': clockedOutAt,
         'reason': reason,
       },
+    );
+  }
+
+  Future<Map<String, dynamic>> shiftBreaks(int shiftId) async {
+    final response = await _request('GET', 'admin/shifts/$shiftId/breaks');
+    final breaks = _mapList(response['breaks']);
+    return {
+      'shift_id': response['shift_id'],
+      'break_tracking_complete': response['break_tracking_complete'],
+      'breaks': breaks,
+    };
+  }
+
+  Future<int> createShiftBreak({
+    required int shiftId,
+    required String startedAt,
+    required String endedAt,
+    required String paymentClassification,
+    required String reason,
+  }) async {
+    final response = await _request(
+      'POST',
+      'admin/shifts/$shiftId/breaks',
+      body: {
+        'started_at': startedAt,
+        'ended_at': endedAt,
+        'payment_classification': paymentClassification,
+        'reason': reason,
+      },
+    );
+    final id = response['id'];
+    if (id is! num) {
+      throw const AdminApiException(
+        'The server returned an invalid break response.',
+      );
+    }
+    return id.toInt();
+  }
+
+  Future<void> updateShiftBreak({
+    required int shiftId,
+    required int breakId,
+    required String startedAt,
+    required String endedAt,
+    required String paymentClassification,
+    required String reason,
+  }) async {
+    await _request(
+      'PATCH',
+      'admin/shifts/$shiftId/breaks/$breakId',
+      body: {
+        'started_at': startedAt,
+        'ended_at': endedAt,
+        'payment_classification': paymentClassification,
+        'reason': reason,
+      },
+    );
+  }
+
+  Future<void> updateShiftBreakTracking({
+    required int shiftId,
+    required bool complete,
+    required String reason,
+  }) async {
+    await _request(
+      'PATCH',
+      'admin/shifts/$shiftId/break-tracking',
+      body: {'complete': complete, 'reason': reason},
     );
   }
 

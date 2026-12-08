@@ -125,6 +125,13 @@ const Map<String, Map<String, String>> _translations = {
     'es':
         'Añade planes y define límites de sucursales, empleados activos y precio mensual.',
   },
+  'Add plans, set usage limits, and choose included features.': {
+    'en': 'Add plans, set usage limits, and choose included features.',
+    'fr':
+        'Ajoutez des forfaits, définissez les limites et choisissez les fonctionnalités incluses.',
+    'es':
+        'Añade planes, establece límites de uso y elige las funciones incluidas.',
+  },
   'Add plan': {
     'en': 'Add plan',
     'fr': 'Ajouter un forfait',
@@ -216,6 +223,921 @@ const Map<String, Map<String, String>> _translations = {
     'en': 'Plan active',
     'fr': 'Forfait actif',
     'es': 'Plan activo',
+  },
+  'Plan features': {
+    'en': 'Plan features',
+    'fr': 'Fonctionnalités du forfait',
+    'es': 'Funciones del plan',
+  },
+  'GPS location verification': {
+    'en': 'GPS location verification',
+    'fr': 'Validation de l’emplacement par GPS',
+    'es': 'Validación de ubicación por GPS',
+  },
+  'Admin schedule calendar': {
+    'en': 'Admin schedule calendar',
+    'fr': 'Calendrier des horaires administratifs',
+    'es': 'Calendario de horarios de administración',
+  },
+  'Daily gross estimates': {
+    'en': 'Daily gross estimates',
+    'fr': 'Estimations brutes quotidiennes',
+    'es': 'Estimaciones brutas diarias',
+  },
+  'Payroll period approval and export': {
+    'en': 'Payroll period approval and export',
+    'fr': 'Approbation et exportation des périodes de paie',
+    'es': 'Aprobación y exportación de períodos de pago',
+  },
+  'Nómina': {'en': 'Payroll', 'fr': 'Paie', 'es': 'Nómina'},
+  'The server returned invalid payroll data.': {
+    'en': 'The server returned invalid payroll data.',
+    'fr': 'Le serveur a renvoyé des données de paie invalides.',
+    'es': 'El servidor devolvió datos de nómina no válidos.',
+  },
+  'Enter a pay date offset from 0 to 31 days.': {
+    'en': 'Enter a pay date offset from 0 to 31 days.',
+    'fr': 'Saisissez un délai de paie de 0 à 31 jours.',
+    'es': 'Indica un desfase de pago de 0 a 31 días.',
+  },
+  'Provide a schedule change reason (5–500 characters).': {
+    'en': 'Provide a schedule change reason (5–500 characters).',
+    'fr': 'Indiquez le motif du changement (5 à 500 caractères).',
+    'es': 'Indica el motivo del cambio (5–500 caracteres).',
+  },
+  'Choose an anchor date for this pay period.': {
+    'en': 'Choose an anchor date for this pay period.',
+    'fr': 'Choisissez une date de référence pour cette période de paie.',
+    'es': 'Elige una fecha de referencia para este período de pago.',
+  },
+  'Pay schedule saved.': {
+    'en': 'Pay schedule saved.',
+    'fr': 'Calendrier de paie enregistré.',
+    'es': 'Se guardó el período de pago.',
+  },
+  'Payroll draft created.': {
+    'en': 'Payroll draft created.',
+    'fr': 'Le brouillon de paie a été créé.',
+    'es': 'Se creó el borrador de nómina.',
+  },
+  'Payroll draft refreshed.': {
+    'en': 'Payroll draft refreshed.',
+    'fr': 'Le brouillon de paie a été actualisé.',
+    'es': 'Se actualizó el borrador de nómina.',
+  },
+  'Payroll run approved.': {
+    'en': 'Payroll run approved.',
+    'fr': 'La période de paie a été approuvée.',
+    'es': 'Se aprobó el período de nómina.',
+  },
+  'Lock payroll run?': {
+    'en': 'Lock payroll run?',
+    'fr': 'Verrouiller la période de paie?',
+    'es': '¿Bloquear el período de nómina?',
+  },
+  'Locking freezes this approved snapshot and enables CSV export.': {
+    'en': 'Locking freezes this approved snapshot and enables CSV export.',
+    'fr':
+        'Le verrouillage fige cet instantané approuvé et active l’exportation CSV.',
+    'es':
+        'El bloqueo congela esta versión aprobada y habilita la exportación CSV.',
+  },
+  'Payroll run locked.': {
+    'en': 'Payroll run locked.',
+    'fr': 'La période de paie a été verrouillée.',
+    'es': 'Se bloqueó el período de nómina.',
+  },
+  'CSV export downloaded.': {
+    'en': 'CSV export downloaded.',
+    'fr': 'Le fichier CSV a été téléchargé.',
+    'es': 'Se descargó el archivo CSV.',
+  },
+  'Weekly': {'en': 'Weekly', 'fr': 'Hebdomadaire', 'es': 'Semanal'},
+  'Payroll period approval and export are not included in this plan.': {
+    'en': 'Payroll period approval and export are not included in this plan.',
+    'fr':
+        'L’approbation et l’exportation des périodes de paie ne sont pas incluses dans ce forfait.',
+    'es':
+        'Este plan no incluye la aprobación ni la exportación de períodos de nómina.',
+  },
+  'Every two weeks': {
+    'en': 'Every two weeks',
+    'fr': 'Toutes les deux semaines',
+    'es': 'Cada dos semanas',
+  },
+  'Twice a month (1–15 and 16–end)': {
+    'en': 'Twice a month (1–15 and 16–end)',
+    'fr': 'Deux fois par mois (1–15 et 16–fin)',
+    'es': 'Dos veces al mes (1–15 y 16–fin)',
+  },
+  'Monthly': {'en': 'Monthly', 'fr': 'Mensuel', 'es': 'Mensual'},
+  'Locked': {'en': 'Locked', 'fr': 'Verrouillé', 'es': 'Bloqueado'},
+  'Draft': {'en': 'Draft', 'fr': 'Brouillon', 'es': 'Borrador'},
+  'Unavailable': {
+    'en': 'Unavailable',
+    'fr': 'Indisponible',
+    'es': 'No disponible',
+  },
+  'Pay schedule': {
+    'en': 'Pay schedule',
+    'fr': 'Calendrier de paie',
+    'es': 'Período de pago',
+  },
+  'Configure when each payroll period starts and the number of days until payday.': {
+    'en':
+        'Configure when each payroll period starts and the number of days until payday.',
+    'fr':
+        'Configurez le début de chaque période de paie et le délai avant le jour de paie.',
+    'es':
+        'Configura cuándo inicia cada período y cuántos días después será el pago.',
+  },
+  'Pay frequency': {
+    'en': 'Pay frequency',
+    'fr': 'Fréquence de paie',
+    'es': 'Frecuencia de pago',
+  },
+  'First period start date': {
+    'en': 'First period start date',
+    'fr': 'Date de début de la première période',
+    'es': 'Fecha inicial del primer período',
+  },
+  'Days after period end until payday': {
+    'en': 'Days after period end until payday',
+    'fr': 'Jours entre la fin de période et le paiement',
+    'es': 'Días desde el fin del período hasta el pago',
+  },
+  'Reason for schedule change (required)': {
+    'en': 'Reason for schedule change (required)',
+    'fr': 'Motif du changement de calendrier (obligatoire)',
+    'es': 'Motivo del cambio de período (obligatorio)',
+  },
+  'Save pay schedule': {
+    'en': 'Save pay schedule',
+    'fr': 'Enregistrer le calendrier de paie',
+    'es': 'Guardar período de pago',
+  },
+  'Save a pay schedule to create payroll periods.': {
+    'en': 'Save a pay schedule to create payroll periods.',
+    'fr': 'Enregistrez un calendrier pour créer des périodes de paie.',
+    'es': 'Guarda un período de pago para crear nóminas.',
+  },
+  'Previous period': {
+    'en': 'Previous period',
+    'fr': 'Période précédente',
+    'es': 'Período anterior',
+  },
+  'Next period': {
+    'en': 'Next period',
+    'fr': 'Période suivante',
+    'es': 'Próximo período',
+  },
+  'Pay date': {'en': 'Pay date', 'fr': 'Date de paie', 'es': 'Fecha de pago'},
+  'No payroll run for this period.': {
+    'en': 'No payroll run for this period.',
+    'fr': 'Aucune période de paie n’existe pour cette période.',
+    'es': 'No existe una nómina para este período.',
+  },
+  'Create draft': {
+    'en': 'Create draft',
+    'fr': 'Créer un brouillon',
+    'es': 'Crear borrador',
+  },
+  'Payroll review': {
+    'en': 'Payroll review',
+    'fr': 'Révision de la paie',
+    'es': 'Revisión de nómina',
+  },
+  'Estimated gross total': {
+    'en': 'Estimated gross total',
+    'fr': 'Total brut estimé',
+    'es': 'Total bruto estimado',
+  },
+  'Lines': {'en': 'Lines', 'fr': 'Lignes', 'es': 'Líneas'},
+  'Requires review': {
+    'en': 'Requires review',
+    'fr': 'À réviser',
+    'es': 'Requiere revisión',
+  },
+  'Gross base estimate only. No overtime, deductions, tax withholding, or net pay is calculated.': {
+    'en':
+        'Gross base estimate only. No overtime, deductions, tax withholding, or net pay is calculated.',
+    'fr':
+        'Estimation du salaire brut de base uniquement. Les heures supplémentaires, retenues, impôts et le salaire net ne sont pas calculés.',
+    'es':
+        'Solo es una estimación del salario bruto base. No se calculan horas extra, deducciones, retenciones ni salario neto.',
+  },
+  'Refresh draft': {
+    'en': 'Refresh draft',
+    'fr': 'Actualiser le brouillon',
+    'es': 'Actualizar borrador',
+  },
+  'Review and approve': {
+    'en': 'Review and approve',
+    'fr': 'Réviser et approuver',
+    'es': 'Revisar y aprobar',
+  },
+  'Lock run': {
+    'en': 'Lock run',
+    'fr': 'Verrouiller la période',
+    'es': 'Bloquear período',
+  },
+  'Download Excel-compatible CSV': {
+    'en': 'Download Excel-compatible CSV',
+    'fr': 'Télécharger le CSV compatible avec Excel',
+    'es': 'Descargar CSV compatible con Excel',
+  },
+  'No attendance lines were found for this period.': {
+    'en': 'No attendance lines were found for this period.',
+    'fr': 'Aucune ligne de présence pour cette période.',
+    'es': 'No se encontraron turnos para este período.',
+  },
+  'Salary period amount': {
+    'en': 'Salary period amount',
+    'fr': 'Montant salarial de la période',
+    'es': 'Salario del período',
+  },
+  'Salary attendance detail': {
+    'en': 'Salary attendance detail',
+    'fr': 'Détail des présences — salaire annuel',
+    'es': 'Detalle de asistencia — salario anual',
+  },
+  'Hourly shift': {
+    'en': 'Hourly shift',
+    'fr': 'Quart horaire',
+    'es': 'Turno por hora',
+  },
+  'Estimated': {'en': 'Estimated', 'fr': 'Estimé', 'es': 'Estimado'},
+  'Informational': {
+    'en': 'Informational',
+    'fr': 'Informatif',
+    'es': 'Informativo',
+  },
+  'Employee': {'en': 'Employee', 'fr': 'Employé', 'es': 'Empleado'},
+  'payable hours': {
+    'en': 'payable hours',
+    'fr': 'heures payables',
+    'es': 'horas pagables',
+  },
+  'Unpaid breaks': {
+    'en': 'Unpaid breaks',
+    'fr': 'Pauses non rémunérées',
+    'es': 'Pausas no pagadas',
+  },
+  'minutes': {'en': 'minutes', 'fr': 'minutes', 'es': 'minutos'},
+  'Review and approve payroll': {
+    'en': 'Review and approve payroll',
+    'fr': 'Réviser et approuver la paie',
+    'es': 'Revisar y aprobar nómina',
+  },
+  'This run has': {
+    'en': 'This run has',
+    'fr': 'Cette période comporte',
+    'es': 'Este período tiene',
+  },
+  'items requiring review. Verify them before approval.': {
+    'en': 'items requiring review. Verify them before approval.',
+    'fr': 'éléments à réviser. Vérifiez-les avant l’approbation.',
+    'es': 'elementos por revisar. Verifícalos antes de aprobar.',
+  },
+  'Verify the time and gross estimates before approval.': {
+    'en': 'Verify the time and gross estimates before approval.',
+    'fr': 'Vérifiez les heures et les estimations brutes avant l’approbation.',
+    'es': 'Verifica las horas y las estimaciones brutas antes de aprobar.',
+  },
+  'I reviewed and acknowledge these flags.': {
+    'en': 'I reviewed and acknowledge these flags.',
+    'fr': 'J’ai vérifié et reconnais ces indicateurs.',
+    'es': 'Revisé y acepto estas advertencias.',
+  },
+  'Approval reason (required)': {
+    'en': 'Approval reason (required)',
+    'fr': 'Motif d’approbation (obligatoire)',
+    'es': 'Motivo de aprobación (obligatorio)',
+  },
+  'Approval note (optional)': {
+    'en': 'Approval note (optional)',
+    'fr': 'Note d’approbation (facultative)',
+    'es': 'Nota de aprobación (opcional)',
+  },
+  'Acknowledge the review flags and provide a reason (at least 5 characters).': {
+    'en':
+        'Acknowledge the review flags and provide a reason (at least 5 characters).',
+    'fr':
+        'Reconnaissez les indicateurs et fournissez un motif (au moins 5 caractères).',
+    'es': 'Acepta las advertencias e indica un motivo (mínimo 5 caracteres).',
+  },
+  'Approve run': {
+    'en': 'Approve run',
+    'fr': 'Approuver',
+    'es': 'Aprobar nómina',
+  },
+  'Calendario de horarios': {
+    'en': 'Schedule calendar',
+    'fr': 'Calendrier des horaires',
+    'es': 'Calendario de horarios',
+  },
+  'Revisa turnos, días libres, cierres y asistencia real.': {
+    'en': 'Review shifts, days off, closures, and actual attendance.',
+    'fr': 'Consultez les quarts, congés, fermetures et présences réelles.',
+    'es': 'Revisa turnos, días libres, cierres y asistencia real.',
+  },
+  'Mes anterior': {
+    'en': 'Previous month',
+    'fr': 'Mois précédent',
+    'es': 'Mes anterior',
+  },
+  'Mes siguiente': {
+    'en': 'Next month',
+    'fr': 'Mois suivant',
+    'es': 'Mes siguiente',
+  },
+  'Trabajado': {'en': 'Worked', 'fr': 'Travaillé', 'es': 'Trabajado'},
+  'Personas que trabajaron': {
+    'en': 'Employees who worked',
+    'fr': 'Employés ayant travaillé',
+    'es': 'Personas que trabajaron',
+  },
+  'Horas reales': {
+    'en': 'Actual hours',
+    'fr': 'Heures réelles',
+    'es': 'Horas reales',
+  },
+  'Horas transcurridas': {
+    'en': 'Elapsed hours',
+    'fr': 'Heures écoulées',
+    'es': 'Horas transcurridas',
+  },
+  'Horas programadas': {
+    'en': 'Scheduled hours',
+    'fr': 'Heures planifiées',
+    'es': 'Horas programadas',
+  },
+  'Día libre': {'en': 'Day off', 'fr': 'Congé', 'es': 'Día libre'},
+  'Cierre / festivo': {
+    'en': 'Closure / holiday',
+    'fr': 'Fermeture / jour férié',
+    'es': 'Cierre / festivo',
+  },
+  'Cierre': {'en': 'Closure', 'fr': 'Fermeture', 'es': 'Cierre'},
+  'Calendario actualizado.': {
+    'en': 'Calendar updated.',
+    'fr': 'Calendrier mis à jour.',
+    'es': 'Calendario actualizado.',
+  },
+  'Employees': {'en': 'Employees', 'fr': 'Employés', 'es': 'Empleados'},
+  'Cancel': {'en': 'Cancel', 'fr': 'Annuler', 'es': 'Cancelar'},
+  'Save': {'en': 'Save', 'fr': 'Enregistrer', 'es': 'Guardar'},
+  'Selecciona un día para consultar o modificar su programación.': {
+    'en': 'Select a day to review or change its schedule.',
+    'fr': 'Sélectionnez un jour pour consulter ou modifier l’horaire.',
+    'es': 'Selecciona un día para consultar o modificar su programación.',
+  },
+  'Calendario no disponible': {
+    'en': 'Calendar unavailable',
+    'fr': 'Calendrier non disponible',
+    'es': 'Calendario no disponible',
+  },
+  'El plan actual no incluye el calendario de horarios.': {
+    'en': 'The current plan does not include the schedule calendar.',
+    'fr': 'Le forfait actuel n’inclut pas le calendrier des horaires.',
+    'es': 'El plan actual no incluye el calendario de horarios.',
+  },
+  'Sin eventos': {
+    'en': 'No events',
+    'fr': 'Aucun événement',
+    'es': 'Sin eventos',
+  },
+  'No hay horarios ni fichajes registrados para esta fecha.': {
+    'en': 'There are no shifts or time punches for this date.',
+    'fr': 'Aucun quart ni pointage n’est enregistré pour cette date.',
+    'es': 'No hay horarios ni fichajes registrados para esta fecha.',
+  },
+  'Asignar turno': {
+    'en': 'Assign shift',
+    'fr': 'Attribuer un quart',
+    'es': 'Asignar turno',
+  },
+  'Asignar día libre': {
+    'en': 'Assign day off',
+    'fr': 'Attribuer un congé',
+    'es': 'Asignar día libre',
+  },
+  'Cerrar empresa o sucursal': {
+    'en': 'Close organization or location',
+    'fr': 'Fermer l’organisation ou l’établissement',
+    'es': 'Cerrar empresa o sucursal',
+  },
+  'Exigir validación GPS en la organización': {
+    'en': 'Require GPS validation for the organization',
+    'fr': 'Exiger la validation GPS pour l’organisation',
+    'es': 'Exigir validación GPS en la organización',
+  },
+  'Se puede sobrescribir por sucursal o empleado.': {
+    'en': 'This can be overridden by location or employee.',
+    'fr': 'Ce réglage peut être remplacé pour un établissement ou un employé.',
+    'es': 'Se puede sobrescribir por sucursal o empleado.',
+  },
+  'Esta función no está incluida en el plan actual.': {
+    'en': 'This feature is not included in the current plan.',
+    'fr': 'Cette fonctionnalité n’est pas incluse dans le forfait actuel.',
+    'es': 'Esta función no está incluida en el plan actual.',
+  },
+  'Validación de ubicación': {
+    'en': 'Location validation',
+    'fr': 'Validation de l’emplacement',
+    'es': 'Validación de ubicación',
+  },
+  'Validación GPS para esta sucursal': {
+    'en': 'GPS validation for this location',
+    'fr': 'Validation GPS pour cet établissement',
+    'es': 'Validación GPS para esta sucursal',
+  },
+  'Usar la política heredada': {
+    'en': 'Inherit the current policy',
+    'fr': 'Hériter de la politique actuelle',
+    'es': 'Usar la política heredada',
+  },
+  'GPS obligatorio': {
+    'en': 'GPS required',
+    'fr': 'GPS obligatoire',
+    'es': 'GPS obligatorio',
+  },
+  'GPS no requerido': {
+    'en': 'GPS not required',
+    'fr': 'GPS non requis',
+    'es': 'GPS no requerido',
+  },
+  'La validación GPS no está incluida en el plan actual.': {
+    'en': 'GPS validation is not included in the current plan.',
+    'fr': 'La validation GPS n’est pas incluse dans le forfait actuel.',
+    'es': 'La validación GPS no está incluida en el plan actual.',
+  },
+  'This setting applies to all of this employee’s locations.': {
+    'en': 'This setting applies to all of this employee’s locations.',
+    'fr': 'Ce réglage s’applique à tous les établissements de cet employé.',
+    'es': 'Este ajuste se aplica a todas las sucursales de este empleado.',
+  },
+  'Location validation': {
+    'en': 'Location validation',
+    'fr': 'Validation de l’emplacement',
+    'es': 'Validación de ubicación',
+  },
+  'Effective': {'en': 'Effective', 'fr': 'En vigueur', 'es': 'Efectivo'},
+  'Required': {'en': 'Required', 'fr': 'Obligatoire', 'es': 'Obligatorio'},
+  'Not required': {
+    'en': 'Not required',
+    'fr': 'Non requis',
+    'es': 'No requerido',
+  },
+  'Use location or organization default': {
+    'en': 'Use location or organization default',
+    'fr': 'Utiliser le réglage de l’établissement ou de l’organisation',
+    'es': 'Usar el valor predeterminado de la sucursal o la organización',
+  },
+  'Require GPS': {
+    'en': 'Require GPS',
+    'fr': 'Exiger le GPS',
+    'es': 'Exigir GPS',
+  },
+  'Do not require GPS': {
+    'en': 'Do not require GPS',
+    'fr': 'Ne pas exiger le GPS',
+    'es': 'No exigir GPS',
+  },
+  'Choose a work location': {
+    'en': 'Choose a work location',
+    'fr': 'Choisissez un établissement',
+    'es': 'Elige una sucursal',
+  },
+  'GPS validation required': {
+    'en': 'GPS validation required',
+    'fr': 'Validation GPS obligatoire',
+    'es': 'Se requiere validación GPS',
+  },
+  'GPS validation not required': {
+    'en': 'GPS validation not required',
+    'fr': 'Validation GPS non requise',
+    'es': 'No se requiere validación GPS',
+  },
+  'What would you like to do?': {
+    'en': 'What would you like to do?',
+    'fr': 'Que souhaitez-vous faire?',
+    'es': '¿Qué deseas hacer?',
+  },
+  'Start break': {
+    'en': 'Start break',
+    'fr': 'Commencer une pause',
+    'es': 'Iniciar pausa',
+  },
+  'Break started': {
+    'en': 'Break started',
+    'fr': 'Pause commencée',
+    'es': 'Pausa iniciada',
+  },
+  'Break ended': {
+    'en': 'Break ended',
+    'fr': 'Pause terminée',
+    'es': 'Pausa terminada',
+  },
+  'Break action cancelled.': {
+    'en': 'Break action cancelled.',
+    'fr': 'Action de pause annulée.',
+    'es': 'Acción de pausa cancelada.',
+  },
+  'Break in progress': {
+    'en': 'Break in progress',
+    'fr': 'Pause en cours',
+    'es': 'Pausa en curso',
+  },
+  'End this break now?': {
+    'en': 'End this break now?',
+    'fr': 'Terminer cette pause maintenant?',
+    'es': '¿Terminar esta pausa ahora?',
+  },
+  'Keep break open': {
+    'en': 'Keep break open',
+    'fr': 'Continuer la pause',
+    'es': 'Continuar la pausa',
+  },
+  'End break': {
+    'en': 'End break',
+    'fr': 'Terminer la pause',
+    'es': 'Terminar pausa',
+  },
+  'Choose an attendance action to continue.': {
+    'en': 'Choose an attendance action to continue.',
+    'fr': 'Choisissez une action de présence pour continuer.',
+    'es': 'Elige una acción de asistencia para continuar.',
+  },
+  'End your break before clocking out.': {
+    'en': 'End your break before clocking out.',
+    'fr': 'Terminez votre pause avant de pointer votre départ.',
+    'es': 'Termina la pausa antes de marcar la salida.',
+  },
+  'End your current break first.': {
+    'en': 'End your current break first.',
+    'fr': 'Terminez d’abord votre pause en cours.',
+    'es': 'Termina primero la pausa actual.',
+  },
+  'There is no active break to end.': {
+    'en': 'There is no active break to end.',
+    'fr': 'Aucune pause en cours à terminer.',
+    'es': 'No hay una pausa activa que terminar.',
+  },
+  'You are already clocked in.': {
+    'en': 'You are already clocked in.',
+    'fr': 'Votre entrée est déjà enregistrée.',
+    'es': 'Ya registraste la entrada.',
+  },
+  'Clock in before recording this action.': {
+    'en': 'Clock in before recording this action.',
+    'fr': 'Pointez votre entrée avant d’enregistrer cette action.',
+    'es': 'Registra la entrada antes de realizar esta acción.',
+  },
+  'Confirm your break record': {
+    'en': 'Confirm your break record',
+    'fr': 'Confirmez votre registre de pauses',
+    'es': 'Confirma el registro de pausas',
+  },
+  'Did you record all breaks taken during this shift?': {
+    'en': 'Did you record all breaks taken during this shift?',
+    'fr': 'Avez-vous enregistré toutes les pauses prises pendant ce quart?',
+    'es': '¿Registraste todas las pausas de este turno?',
+  },
+  'Needs manager review': {
+    'en': 'Needs manager review',
+    'fr': 'À faire vérifier par un gestionnaire',
+    'es': 'Requiere revisión del administrador',
+  },
+  'All breaks recorded': {
+    'en': 'All breaks recorded',
+    'fr': 'Toutes les pauses sont enregistrées',
+    'es': 'Todas las pausas están registradas',
+  },
+  'Clock-out cancelled.': {
+    'en': 'Clock-out cancelled.',
+    'fr': 'Pointage de départ annulé.',
+    'es': 'Se canceló la salida.',
+  },
+  'Break interval': {
+    'en': 'Break interval',
+    'fr': 'Intervalle de pause',
+    'es': 'Intervalo de pausa',
+  },
+  'Payment classification': {
+    'en': 'Payment classification',
+    'fr': 'Classification de rémunération',
+    'es': 'Clasificación de pago',
+  },
+  'Unclassified': {
+    'en': 'Unclassified',
+    'fr': 'Non classée',
+    'es': 'Sin clasificar',
+  },
+  'Paid': {'en': 'Paid', 'fr': 'Payée', 'es': 'Pagada'},
+  'Unpaid': {'en': 'Unpaid', 'fr': 'Non payée', 'es': 'No pagada'},
+  'Gross estimate': {
+    'en': 'Gross estimate',
+    'fr': 'Estimation brute',
+    'es': 'Estimación bruta',
+  },
+  'Gross rate': {'en': 'Gross rate', 'fr': 'Taux brut', 'es': 'Tarifa bruta'},
+  'Daily gross estimates are not included in the current plan.': {
+    'en': 'Daily gross estimates are not included in the current plan.',
+    'fr':
+        'Les estimations brutes quotidiennes ne sont pas incluses dans le forfait actuel.',
+    'es': 'El plan actual no incluye estimaciones brutas diarias.',
+  },
+  'Unclassified breaks': {
+    'en': 'Unclassified breaks',
+    'fr': 'Pauses non classées',
+    'es': 'Pausas sin clasificar',
+  },
+  'elapsed hours': {
+    'en': 'elapsed hours',
+    'fr': 'heures écoulées',
+    'es': 'horas transcurridas',
+  },
+  'Hourly rate': {
+    'en': 'Hourly rate',
+    'fr': 'Taux horaire',
+    'es': 'Tarifa por hora',
+  },
+  'Hourly-equivalent cost': {
+    'en': 'Hourly-equivalent cost',
+    'fr': 'Coût horaire équivalent',
+    'es': 'Costo horario equivalente',
+  },
+  'Statutory holiday estimates are shown separately and are excluded from the gross total.': {
+    'en':
+        'Statutory holiday estimates are shown separately and are excluded from the gross total.',
+    'fr':
+        'Les estimations des jours fériés sont présentées séparément et exclues du total brut.',
+    'es':
+        'Las estimaciones de días festivos se muestran por separado y no se incluyen en el total bruto.',
+  },
+  'Statutory holiday': {
+    'en': 'Statutory holiday',
+    'fr': 'Jour férié légal',
+    'es': 'Día festivo legal',
+  },
+  'Statutory holiday pay estimate': {
+    'en': 'Statutory holiday pay estimate',
+    'fr': 'Estimation de l’indemnité de jour férié',
+    'es': 'Estimación del pago de día festivo',
+  },
+  'Additional work premium estimate': {
+    'en': 'Additional work premium estimate',
+    'fr': 'Estimation de la prime supplémentaire',
+    'es': 'Estimación de la prima adicional por trabajo',
+  },
+  'Total holiday shift estimate': {
+    'en': 'Total holiday shift estimate',
+    'fr': 'Estimation totale du quart férié',
+    'es': 'Estimación total del turno festivo',
+  },
+  'The shift is still in progress.': {
+    'en': 'The shift is still in progress.',
+    'fr': 'Le quart est toujours en cours.',
+    'es': 'El turno sigue en curso.',
+  },
+  'The break record has not been confirmed.': {
+    'en': 'The break record has not been confirmed.',
+    'fr': 'Le suivi des pauses n’a pas été confirmé.',
+    'es': 'No se ha confirmado el registro de pausas.',
+  },
+  'Classify each break as paid or unpaid.': {
+    'en': 'Classify each break as paid or unpaid.',
+    'fr': 'Classez chaque pause comme rémunérée ou non rémunérée.',
+    'es': 'Clasifica cada pausa como pagada o no pagada.',
+  },
+  'No effective compensation record exists for this date.': {
+    'en': 'No effective compensation record exists for this date.',
+    'fr': 'Aucune rémunération en vigueur n’existe pour cette date.',
+    'es': 'No hay una tarifa salarial vigente para esta fecha.',
+  },
+  'Needs review': {
+    'en': 'Needs review',
+    'fr': 'À vérifier',
+    'es': 'Requiere revisión',
+  },
+  'Break records complete': {
+    'en': 'Break records complete',
+    'fr': 'Pauses entièrement consignées',
+    'es': 'Registro de pausas completo',
+  },
+  'Add break': {
+    'en': 'Add break',
+    'fr': 'Ajouter une pause',
+    'es': 'Añadir pausa',
+  },
+  'Review breaks': {
+    'en': 'Review breaks',
+    'fr': 'Vérifier les pauses',
+    'es': 'Revisar pausas',
+  },
+  'Mark break record complete': {
+    'en': 'Mark break record complete',
+    'fr': 'Confirmer le suivi des pauses',
+    'es': 'Confirmar registro de pausas',
+  },
+  'Breaks are unpaid only when explicitly classified as unpaid.': {
+    'en': 'Breaks are unpaid only when explicitly classified as unpaid.',
+    'fr': 'Une pause est non rémunérée uniquement si elle est classée ainsi.',
+    'es':
+        'Las pausas solo se descuentan si se clasifican explícitamente como no pagadas.',
+  },
+  'Horas pagables': {
+    'en': 'Payable hours',
+    'fr': 'Heures payables',
+    'es': 'Horas pagables',
+  },
+  'Breaks': {'en': 'Breaks', 'fr': 'Pauses', 'es': 'Pausas'},
+  'Break records incomplete': {
+    'en': 'Break records incomplete',
+    'fr': 'Suivi des pauses incomplet',
+    'es': 'Registro de pausas incompleto',
+  },
+  'No breaks recorded for this shift.': {
+    'en': 'No breaks recorded for this shift.',
+    'fr': 'Aucune pause enregistrée pour ce quart.',
+    'es': 'No hay pausas registradas para este turno.',
+  },
+  'Confirm that every break taken during this shift is recorded.': {
+    'en': 'Confirm that every break taken during this shift is recorded.',
+    'fr':
+        'Confirmez que toutes les pauses prises pendant ce quart sont consignées.',
+    'es': 'Confirma que se registraron todas las pausas de este turno.',
+  },
+  'Reason for break review': {
+    'en': 'Reason for break review',
+    'fr': 'Motif de la vérification des pauses',
+    'es': 'Motivo de revisión de pausas',
+  },
+  'Save break review': {
+    'en': 'Save break review',
+    'fr': 'Enregistrer la vérification des pauses',
+    'es': 'Guardar revisión de pausas',
+  },
+  'Edit break': {
+    'en': 'Edit break',
+    'fr': 'Modifier la pause',
+    'es': 'Editar pausa',
+  },
+  'Break start date': {
+    'en': 'Break start date',
+    'fr': 'Date de début de pause',
+    'es': 'Fecha inicial de la pausa',
+  },
+  'Break end date': {
+    'en': 'Break end date',
+    'fr': 'Date de fin de pause',
+    'es': 'Fecha final de la pausa',
+  },
+  'Break start time (HH:mm)': {
+    'en': 'Break start time (HH:mm)',
+    'fr': 'Heure de début de pause (HH:mm)',
+    'es': 'Hora de inicio de la pausa (HH:mm)',
+  },
+  'Break end time (HH:mm)': {
+    'en': 'Break end time (HH:mm)',
+    'fr': 'Heure de fin de pause (HH:mm)',
+    'es': 'Hora de fin de la pausa (HH:mm)',
+  },
+  'Location time zone': {
+    'en': 'Location time zone',
+    'fr': 'Fuseau horaire de l’établissement',
+    'es': 'Zona horaria de la sucursal',
+  },
+  'Enter a reason of at least 5 characters.': {
+    'en': 'Enter a reason of at least 5 characters.',
+    'fr': 'Saisissez un motif d’au moins 5 caractères.',
+    'es': 'Escribe un motivo de al menos 5 caracteres.',
+  },
+  'Enter valid break times and a reason.': {
+    'en': 'Enter valid break times and a reason.',
+    'fr': 'Saisissez des heures de pause valides et un motif.',
+    'es': 'Introduce horas válidas para la pausa y un motivo.',
+  },
+  'This is an hourly-equivalent labor-cost estimate, not the daily salary payment.': {
+    'en':
+        'This is an hourly-equivalent labor-cost estimate, not the daily salary payment.',
+    'fr':
+        'Il s’agit d’une estimation du coût horaire, et non du salaire quotidien versé.',
+    'es':
+        'Es una estimación del costo laboral por hora, no del salario diario pagado.',
+  },
+  'Base wages only; overtime, holiday premiums, vacation pay, and deductions are excluded.': {
+    'en':
+        'Base wages only; overtime, holiday premiums, vacation pay, and deductions are excluded.',
+    'fr':
+        'Salaire de base seulement; heures supplémentaires, primes fériées, vacances et retenues exclues.',
+    'es':
+        'Solo salario base; excluye horas extra, primas festivas, vacaciones y deducciones.',
+  },
+  'Sucursal seleccionada sin GPS': {
+    'en': 'Location selected without GPS',
+    'fr': 'Établissement sélectionné sans GPS',
+    'es': 'Sucursal seleccionada sin GPS',
+  },
+  'Ubicación validada por GPS': {
+    'en': 'Location verified by GPS',
+    'fr': 'Emplacement validé par GPS',
+    'es': 'Ubicación validada por GPS',
+  },
+  'Checking your employee code…': {
+    'en': 'Checking your employee code…',
+    'fr': 'Vérification de votre code employé…',
+    'es': 'Verificando tu código de empleado…',
+  },
+  'Choose a work location to continue.': {
+    'en': 'Choose a work location to continue.',
+    'fr': 'Choisissez un établissement pour continuer.',
+    'es': 'Elige una sucursal para continuar.',
+  },
+  'Date': {'en': 'Date', 'fr': 'Date', 'es': 'Fecha'},
+  'Fecha inicial': {
+    'en': 'Start date',
+    'fr': 'Date de début',
+    'es': 'Fecha inicial',
+  },
+  'Fecha final': {'en': 'End date', 'fr': 'Date de fin', 'es': 'Fecha final'},
+  'Work location': {
+    'en': 'Work location',
+    'fr': 'Établissement de travail',
+    'es': 'Sucursal de trabajo',
+  },
+  'Apply to location': {
+    'en': 'Apply to location',
+    'fr': 'Appliquer à l’établissement',
+    'es': 'Aplicar a la sucursal',
+  },
+  'All locations': {
+    'en': 'All locations',
+    'fr': 'Tous les établissements',
+    'es': 'Todas las sucursales',
+  },
+  'Select all': {
+    'en': 'Select all',
+    'fr': 'Tout sélectionner',
+    'es': 'Seleccionar todos',
+  },
+  'Clear': {'en': 'Clear', 'fr': 'Effacer', 'es': 'Limpiar'},
+  'No employees are assigned here.': {
+    'en': 'No employees are assigned here.',
+    'fr': 'Aucun employé n’est affecté à cet établissement.',
+    'es': 'No hay empleados asignados aquí.',
+  },
+  'Start time (HH:mm)': {
+    'en': 'Start time (HH:mm)',
+    'fr': 'Heure de début (HH:mm)',
+    'es': 'Hora de inicio (HH:mm)',
+  },
+  'End time (HH:mm)': {
+    'en': 'End time (HH:mm)',
+    'fr': 'Heure de fin (HH:mm)',
+    'es': 'Hora de fin (HH:mm)',
+  },
+  'Unpaid break (minutes)': {
+    'en': 'Unpaid break (minutes)',
+    'fr': 'Pause non rémunérée (minutes)',
+    'es': 'Pausa no remunerada (minutos)',
+  },
+  'Note (optional)': {
+    'en': 'Note (optional)',
+    'fr': 'Note (facultative)',
+    'es': 'Nota (opcional)',
+  },
+  'Reason': {'en': 'Reason', 'fr': 'Motif', 'es': 'Motivo'},
+  'Select at least one employee.': {
+    'en': 'Select at least one employee.',
+    'fr': 'Sélectionnez au moins un employé.',
+    'es': 'Selecciona al menos un empleado.',
+  },
+  'Select no more than 500 employees at once.': {
+    'en': 'Select no more than 500 employees at once.',
+    'fr': 'Sélectionnez au plus 500 employés à la fois.',
+    'es': 'Selecciona como máximo 500 empleados a la vez.',
+  },
+  'Enter a reason for this calendar change.': {
+    'en': 'Enter a reason for this calendar change.',
+    'fr': 'Saisissez le motif de ce changement au calendrier.',
+    'es': 'Indica el motivo de este cambio en el calendario.',
+  },
+  'Enter a valid closure date range.': {
+    'en': 'Enter a valid closure date range.',
+    'fr': 'Saisissez une plage de dates de fermeture valide.',
+    'es': 'Introduce un rango válido para el cierre.',
+  },
+  'Enter valid shift times and break duration.': {
+    'en': 'Enter valid shift times and break duration.',
+    'fr': 'Saisissez des heures de quart et une durée de pause valides.',
+    'es': 'Introduce horas de turno y duración de pausa válidas.',
+  },
+  'Quitar excepción': {
+    'en': 'Remove exception',
+    'fr': 'Retirer l’exception',
+    'es': 'Quitar excepción',
   },
   'month': {'en': 'month', 'fr': 'mois', 'es': 'mes'},
   'Active': {'en': 'Active', 'fr': 'Actif', 'es': 'Activo'},

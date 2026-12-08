@@ -641,7 +641,7 @@ class _DeveloperScreenState extends State<DeveloperScreen> {
           _pageHeading(
             title: _t('Plans'),
             subtitle: _t(
-              'Add plans and define the location, active-employee, and monthly price limits.',
+              'Add plans, set usage limits, and choose included features.',
             ),
             action: FilledButton.icon(
               onPressed: _isBusy ? null : () => _editPlan(),
@@ -1173,6 +1173,13 @@ class _PlanDialog extends StatefulWidget {
 }
 
 class _PlanDialogState extends State<_PlanDialog> {
+  static const _availableFeatures = <String, String>{
+    'location_verification': 'GPS location verification',
+    'schedule_calendar': 'Admin schedule calendar',
+    'daily_gross_estimates': 'Daily gross estimates',
+    'payroll_export': 'Payroll period approval and export',
+  };
+
   final _formKey = GlobalKey<FormState>();
   late final _code = TextEditingController(
     text: widget.plan?['code'] as String? ?? '',
@@ -1200,6 +1207,10 @@ class _PlanDialogState extends State<_PlanDialog> {
       widget.plan == null ||
       widget.plan?['is_active'] == true ||
       widget.plan?['is_active'] == 1;
+  late final Set<String> _featureCodes =
+      (widget.plan?['feature_codes'] as List? ?? const [])
+          .whereType<String>()
+          .toSet();
   String? _localError;
 
   String _t(String value) => translateUiText(value, widget.locale);
@@ -1323,6 +1334,29 @@ class _PlanDialogState extends State<_PlanDialog> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _t('Plan features'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                for (final feature in _availableFeatures.entries)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_t(feature.value)),
+                    value: _featureCodes.contains(feature.key),
+                    onChanged: (enabled) {
+                      setState(() {
+                        if (enabled) {
+                          _featureCodes.add(feature.key);
+                        } else {
+                          _featureCodes.remove(feature.key);
+                        }
+                      });
+                    },
+                  ),
                 if (widget.plan != null)
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -1377,6 +1411,7 @@ class _PlanDialogState extends State<_PlanDialog> {
         'monthly_price_cents': price,
         'currency_code': _currency.text.trim().toUpperCase(),
         'is_active': _isActive,
+        'feature_codes': _featureCodes.toList()..sort(),
       };
       Navigator.pop(context, result);
     } on FormatException {

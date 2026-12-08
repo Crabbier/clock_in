@@ -8,8 +8,26 @@ function record_clock_event(array $payload): array
     if (!is_string($pin) || !preg_match('/^\d{6}$/', $pin)) {
         throw new ApiException(400, 'invalid_pin', 'Enter your 6-digit employee code.');
     }
+    $requestedAction = $payload['action'] ?? null;
+    if (
+        $requestedAction !== null &&
+        (!is_string($requestedAction) ||
+            !in_array($requestedAction, ['clock_in', 'clock_out', 'break_start', 'break_end'], true))
+    ) {
+        throw new ApiException(400, 'invalid_clock_action', 'Choose a valid attendance action.');
+    }
+    $isBreakAction = in_array($requestedAction, ['break_start', 'break_end'], true);
 
-    $coordinates = validate_location_payload($payload);
+    $hasCoordinates = false;
+    if (!$isBreakAction) {
+        foreach (['latitude', 'longitude', 'accuracy_m'] as $coordinateKey) {
+            if (array_key_exists($coordinateKey, $payload) && $payload[$coordinateKey] !== null) {
+                $hasCoordinates = true;
+            }
+        }
+    }
+    $coordinates = $hasCoordinates ? validate_location_payload($payload) : null;
+    $selectedLocationId = $isBreakAction ? null : clock_payload_location_id($payload);
     enforce_trusted_network();
     enforce_clock_rate_limit();
 
@@ -40,40 +58,132 @@ function record_clock_event(array $payload): array
             );
         }
 
-        $location = match_employee_location($pdo, (int) $employee['id'], $coordinates);
         $openShiftQuery = $pdo->prepare(
-            'SELECT id, clocked_in_at_utc, location_id
-             FROM shifts
-             WHERE employee_id = :employee_id AND clocked_out_at_utc IS NULL
+            'SELECT s.id, s.clocked_in_at_utc, s.location_id,
+                    s.break_tracking_complete, l.name AS location_name
+             FROM shifts AS s
+             LEFT JOIN locations AS l ON l.id = s.location_id
+             WHERE s.employee_id = :employee_id AND s.clocked_out_at_utc IS NULL
              FOR UPDATE'
         );
         $openShiftQuery->execute(['employee_id' => $employee['id']]);
         $openShift = $openShiftQuery->fetch();
+        $openBreak = false;
+        if ($openShift !== false) {
+            $openBreakQuery = $pdo->prepare(
+                'SELECT id FROM shift_breaks
+                 WHERE shift_id = :shift_id AND ended_at_utc IS NULL
+                 ORDER BY id DESC LIMIT 1 FOR UPDATE'
+            );
+            $openBreakQuery->execute(['shift_id' => $openShift['id']]);
+            $openBreak = $openBreakQuery->fetch();
+        }
+        $action = resolve_clock_action(
+            $requestedAction,
+            $openShift !== false,
+            $openBreak !== false
+        );
 
-        if ($openShift === false) {
+        if ($action === 'break_start' || $action === 'break_end') {
+            if ($action === 'break_start') {
+                $breakInsert = $pdo->prepare(
+                    'INSERT INTO shift_breaks (shift_id, started_at_utc)
+                     VALUES (:shift_id, UTC_TIMESTAMP(6))'
+                );
+                $breakInsert->execute(['shift_id' => $openShift['id']]);
+                $breakId = (int) $pdo->lastInsertId();
+                $eventType = 'break_started';
+            } else {
+                $breakId = (int) $openBreak['id'];
+                $breakUpdate = $pdo->prepare(
+                    'UPDATE shift_breaks
+                     SET ended_at_utc = UTC_TIMESTAMP(6)
+                     WHERE id = :id AND shift_id = :shift_id
+                       AND ended_at_utc IS NULL'
+                );
+                $breakUpdate->execute([
+                    'id' => $breakId,
+                    'shift_id' => $openShift['id'],
+                ]);
+                if ($breakUpdate->rowCount() !== 1) {
+                    throw new RuntimeException('The active break changed while being recorded.');
+                }
+                $eventType = 'break_ended';
+            }
+            insert_clock_event(
+                $pdo,
+                (int) $openShift['id'],
+                (int) $employee['id'],
+                $openShift['location_id'] === null ? null : (int) $openShift['location_id'],
+                $breakId,
+                $eventType,
+                'not_checked',
+                null
+            );
+            $pdo->commit();
+            return [
+                'action' => $eventType,
+                'employee_name' => $employee['full_name'],
+                'location_name' => $openShift['location_name'],
+                'recorded_at' => gmdate('Y-m-d\TH:i:s\Z'),
+                'hours_worked' => null,
+            ];
+        }
+        if ($action !== 'clock_in' && $action !== 'clock_out') {
+            throw new ApiException(400, 'invalid_clock_action', 'Choose a valid attendance action.');
+        }
+
+        $preferredLocationId = $action !== 'clock_out' ||
+                $selectedLocationId !== null ||
+                $openShift['location_id'] === null
+            ? null
+            : (int) $openShift['location_id'];
+        $location = resolve_employee_clock_location(
+            $pdo,
+            (int) $employee['id'],
+            $coordinates,
+            $selectedLocationId,
+            $preferredLocationId
+        );
+
+        if ($action === 'clock_in') {
             $shiftInsert = $pdo->prepare(
                 'INSERT INTO shifts (
-                    employee_id, location_id, clocked_in_at_utc, clock_in_latitude,
-                    clock_in_longitude, clock_in_accuracy_meters,
-                    clock_in_distance_meters
+                    employee_id, location_id, clocked_in_at_utc,
+                    break_tracking_complete, clock_in_latitude, clock_in_longitude,
+                    clock_in_accuracy_meters, clock_in_distance_meters
                  ) VALUES (
-                    :employee_id, :location_id, UTC_TIMESTAMP(6), :latitude,
-                    :longitude, :accuracy, :distance
+                    :employee_id, :location_id, UTC_TIMESTAMP(6),
+                    :break_tracking_complete, :latitude, :longitude,
+                    :accuracy, :distance
                  )'
             );
             $shiftInsert->execute([
                 'employee_id' => $employee['id'],
                 'location_id' => $location['id'],
-                'latitude' => $location['latitude'],
-                'longitude' => $location['longitude'],
-                'accuracy' => $location['accuracy_meters'],
-                'distance' => $location['distance_meters'],
+                'break_tracking_complete' => 0,
+                'latitude' => $location['latitude'] ?? null,
+                'longitude' => $location['longitude'] ?? null,
+                'accuracy' => $location['accuracy_meters'] ?? null,
+                'distance' => $location['distance_meters'] ?? null,
             ]);
             $shiftId = (int) $pdo->lastInsertId();
-            $action = 'clocked_in';
+            $eventType = 'clocked_in';
             $hoursWorked = null;
         } else {
             $shiftId = (int) $openShift['id'];
+            $breaksComplete = false;
+            if ($requestedAction === 'clock_out') {
+                $breaksCompleteValue = $payload['breaks_complete'] ?? null;
+                if (!is_bool($breaksCompleteValue)) {
+                    throw new ApiException(
+                        400,
+                        'invalid_break_tracking',
+                        'Confirm whether all breaks were recorded before clocking out.'
+                    );
+                }
+                $breaksComplete = $breaksCompleteValue;
+            }
             if ((int) $openShift['location_id'] !== $location['id']) {
                 throw new ApiException(
                     403,
@@ -81,19 +191,19 @@ function record_clock_event(array $payload): array
                     'You must clock out at the same work location where your shift started.'
                 );
             }
-            $clockIn = new DateTimeImmutable(
-                $openShift['clocked_in_at_utc'],
-                new DateTimeZone('UTC')
-            );
             $clockOut = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-            $hoursWorked = round(
-                max(0, $clockOut->getTimestamp() - $clockIn->getTimestamp()) / 3600,
-                2
+            $hoursWorked = completed_shift_paid_hours(
+                $pdo,
+                $shiftId,
+                $openShift['clocked_in_at_utc'],
+                $clockOut->format('Y-m-d H:i:s'),
+                $breaksComplete
             );
 
             $shiftUpdate = $pdo->prepare(
                 'UPDATE shifts
                  SET clocked_out_at_utc = UTC_TIMESTAMP(6),
+                     break_tracking_complete = :break_tracking_complete,
                      clock_out_latitude = :latitude,
                      clock_out_longitude = :longitude,
                      clock_out_accuracy_meters = :accuracy,
@@ -101,42 +211,34 @@ function record_clock_event(array $payload): array
                  WHERE id = :shift_id AND clocked_out_at_utc IS NULL'
             );
             $shiftUpdate->execute([
-                'latitude' => $location['latitude'],
-                'longitude' => $location['longitude'],
-                'accuracy' => $location['accuracy_meters'],
-                'distance' => $location['distance_meters'],
+                'break_tracking_complete' => $breaksComplete ? 1 : 0,
+                'latitude' => $location['latitude'] ?? null,
+                'longitude' => $location['longitude'] ?? null,
+                'accuracy' => $location['accuracy_meters'] ?? null,
+                'distance' => $location['distance_meters'] ?? null,
                 'shift_id' => $shiftId,
             ]);
             if ($shiftUpdate->rowCount() !== 1) {
                 throw new RuntimeException('The open shift changed during clock-out.');
             }
-            $action = 'clocked_out';
+            $eventType = 'clocked_out';
         }
 
-        $eventInsert = $pdo->prepare(
-            'INSERT INTO clock_events (
-                shift_id, employee_id, location_id, event_type, occurred_at_utc,
-                latitude, longitude, accuracy_meters, distance_from_site_meters
-             ) VALUES (
-                :shift_id, :employee_id, :location_id, :event_type,
-                UTC_TIMESTAMP(6), :latitude, :longitude, :accuracy, :distance
-             )'
+        insert_clock_event(
+            $pdo,
+            $shiftId,
+            (int) $employee['id'],
+            (int) $location['id'],
+            null,
+            $eventType,
+            $location['validation_method'],
+            $location
         );
-        $eventInsert->execute([
-            'shift_id' => $shiftId,
-            'employee_id' => $employee['id'],
-            'location_id' => $location['id'],
-            'event_type' => $action,
-            'latitude' => $location['latitude'],
-            'longitude' => $location['longitude'],
-            'accuracy' => $location['accuracy_meters'],
-            'distance' => $location['distance_meters'],
-        ]);
 
         $pdo->commit();
 
         return [
-            'action' => $action,
+            'action' => $eventType,
             'employee_name' => $employee['full_name'],
             'location_name' => $location['name'],
             'recorded_at' => gmdate('Y-m-d\TH:i:s\Z'),
@@ -148,6 +250,371 @@ function record_clock_event(array $payload): array
         }
         throw $error;
     }
+}
+
+function insert_clock_event(
+    PDO $pdo,
+    int $shiftId,
+    int $employeeId,
+    ?int $locationId,
+    ?int $breakId,
+    string $eventType,
+    string $validationMethod,
+    ?array $location
+): void {
+    $eventInsert = $pdo->prepare(
+        'INSERT INTO clock_events (
+            shift_id, shift_break_id, employee_id, location_id, event_type,
+            validation_method, occurred_at_utc, latitude, longitude,
+            accuracy_meters, distance_from_site_meters
+         ) VALUES (
+            :shift_id, :shift_break_id, :employee_id, :location_id, :event_type,
+            :validation_method, UTC_TIMESTAMP(6), :latitude, :longitude,
+            :accuracy, :distance
+         )'
+    );
+    $eventInsert->execute([
+        'shift_id' => $shiftId,
+        'shift_break_id' => $breakId,
+        'employee_id' => $employeeId,
+        'location_id' => $locationId,
+        'event_type' => $eventType,
+        'validation_method' => $validationMethod,
+        'latitude' => $location['latitude'] ?? null,
+        'longitude' => $location['longitude'] ?? null,
+        'accuracy' => $location['accuracy_meters'] ?? null,
+        'distance' => $location['distance_meters'] ?? null,
+    ]);
+}
+
+function completed_shift_paid_hours(
+    PDO $pdo,
+    int $shiftId,
+    string $clockedInAtUtc,
+    string $clockedOutAtUtc,
+    bool $breakTrackingComplete
+): ?float {
+    $query = $pdo->prepare(
+        'SELECT started_at_utc, ended_at_utc, payment_classification
+         FROM shift_breaks WHERE shift_id = :shift_id'
+    );
+    $query->execute(['shift_id' => $shiftId]);
+    return calculate_shift_payable_hours(
+        $clockedInAtUtc,
+        $clockedOutAtUtc,
+        $query->fetchAll(),
+        $breakTrackingComplete
+    );
+}
+
+function calculate_shift_payable_hours(
+    string $clockedInAtUtc,
+    string $clockedOutAtUtc,
+    array $breaks,
+    bool $breakTrackingComplete
+): ?float {
+    if (!$breakTrackingComplete) {
+        return null;
+    }
+    $elapsedSeconds = max(
+        0,
+        (new DateTimeImmutable($clockedOutAtUtc, new DateTimeZone('UTC')))->getTimestamp() -
+            (new DateTimeImmutable($clockedInAtUtc, new DateTimeZone('UTC')))->getTimestamp()
+    );
+    $unpaidSeconds = 0;
+    foreach ($breaks as $break) {
+        if (
+            $break['ended_at_utc'] === null ||
+            $break['payment_classification'] === 'unclassified'
+        ) {
+            return null;
+        }
+        if ($break['payment_classification'] === 'unpaid') {
+            $unpaidSeconds += max(
+                0,
+                (new DateTimeImmutable(
+                    $break['ended_at_utc'],
+                    new DateTimeZone('UTC')
+                ))->getTimestamp() -
+                    (new DateTimeImmutable(
+                        $break['started_at_utc'],
+                        new DateTimeZone('UTC')
+                    ))->getTimestamp()
+            );
+        }
+    }
+    return round(max(0, $elapsedSeconds - $unpaidSeconds) / 3600, 2);
+}
+
+function resolve_clock_action(
+    ?string $requestedAction,
+    bool $hasOpenShift,
+    bool $hasOpenBreak
+): string {
+    if (
+        $requestedAction !== null &&
+        !in_array($requestedAction, ['clock_in', 'clock_out', 'break_start', 'break_end'], true)
+    ) {
+        throw new ApiException(400, 'invalid_clock_action', 'Choose a valid attendance action.');
+    }
+    $action = $requestedAction ?? ($hasOpenShift ? 'clock_out' : 'clock_in');
+    if ($action === 'clock_in' && $hasOpenShift) {
+        throw new ApiException(409, 'shift_already_open', 'You are already clocked in.');
+    }
+    if ($action !== 'clock_in' && !$hasOpenShift) {
+        throw new ApiException(409, 'shift_not_open', 'Clock in before recording this action.');
+    }
+    if ($action === 'break_start' && $hasOpenBreak) {
+        throw new ApiException(409, 'break_already_open', 'End your current break first.');
+    }
+    if ($action === 'break_end' && !$hasOpenBreak) {
+        throw new ApiException(409, 'break_not_open', 'There is no active break to end.');
+    }
+    if ($action === 'clock_out' && $hasOpenBreak) {
+        throw new ApiException(
+            409,
+            'break_in_progress',
+            'End your break before clocking out.'
+        );
+    }
+    return $action;
+}
+
+function clock_context(array $payload): array
+{
+    $pin = $payload['pin'] ?? null;
+    if (!is_string($pin) || !preg_match('/^\d{6}$/', $pin)) {
+        throw new ApiException(400, 'invalid_pin', 'Enter your 6-digit employee code.');
+    }
+    enforce_trusted_network();
+    enforce_clock_rate_limit();
+
+    $pinPepper = app_config()['security']['pin_pepper'] ?? '';
+    if (strlen($pinPepper) < 32) {
+        throw new RuntimeException('The PIN hashing secret is not configured securely.');
+    }
+    $pinLookupHash = hash_hmac('sha256', $pin, $pinPepper);
+    $employeeQuery = database()->prepare(
+        'SELECT id, full_name, pin_hash
+         FROM employees
+         WHERE pin_lookup_hash = :pin_lookup_hash AND is_active = 1'
+    );
+    $employeeQuery->execute(['pin_lookup_hash' => $pinLookupHash]);
+    $employee = $employeeQuery->fetch();
+    if ($employee === false || !password_verify($pin, $employee['pin_hash'])) {
+        throw new ApiException(
+            401,
+            'invalid_credentials',
+            'That code could not be verified. Check it and try again.'
+        );
+    }
+
+    $locations = clock_employee_locations(database(), (int) $employee['id']);
+    if ($locations === []) {
+        throw new ApiException(
+            403,
+            'no_assigned_location',
+            'Your employee profile is not assigned to an active work location.'
+        );
+    }
+    $openShiftQuery = database()->prepare(
+        'SELECT id, location_id FROM shifts
+         WHERE employee_id = :employee_id AND clocked_out_at_utc IS NULL
+         LIMIT 1'
+    );
+    $openShiftQuery->execute(['employee_id' => $employee['id']]);
+    $openShift = $openShiftQuery->fetch();
+    $shiftStatus = null;
+    $openShiftLocationId = null;
+    if ($openShift !== false) {
+        $openShiftLocationId = $openShift['location_id'] === null
+            ? null
+            : (int) $openShift['location_id'];
+        $openBreakQuery = database()->prepare(
+            'SELECT 1 FROM shift_breaks
+             WHERE shift_id = :shift_id AND ended_at_utc IS NULL
+             LIMIT 1'
+        );
+        $openBreakQuery->execute(['shift_id' => $openShift['id']]);
+        $shiftStatus = $openBreakQuery->fetchColumn() === false
+            ? 'working'
+            : 'on_break';
+    }
+
+    return [
+        'employee_name' => $employee['full_name'],
+        'open_shift_location_id' => $openShiftLocationId,
+        'shift_status' => $shiftStatus,
+        'locations' => array_map(
+            static fn (array $location): array => [
+                'id' => $location['id'],
+                'name' => $location['name'],
+                'location_verification_required' => $location['location_verification_required'],
+            ],
+            $locations
+        ),
+    ];
+}
+
+function clock_payload_location_id(array $payload): ?int
+{
+    if (!array_key_exists('location_id', $payload) || $payload['location_id'] === null) {
+        return null;
+    }
+    $locationId = $payload['location_id'];
+    if (
+        (!is_int($locationId) && !(is_string($locationId) && ctype_digit($locationId))) ||
+        (int) $locationId < 1
+    ) {
+        throw new ApiException(400, 'invalid_location', 'Choose an assigned work location.');
+    }
+    return (int) $locationId;
+}
+
+function clock_employee_locations(PDO $pdo, int $employeeId): array
+{
+    $query = $pdo->prepare(
+        'SELECT e.organization_id, o.location_verification_required AS organization_required,
+                e.location_verification_required AS employee_required,
+                l.id, l.name, l.latitude, l.longitude, l.radius_meters,
+                l.max_accuracy_meters,
+                l.location_verification_required AS location_required
+         FROM employees AS e
+         INNER JOIN organizations AS o ON o.id = e.organization_id
+         INNER JOIN employee_locations AS el ON el.employee_id = e.id
+         INNER JOIN locations AS l ON l.id = el.location_id
+         WHERE e.id = :employee_id
+           AND e.is_active = 1 AND l.is_active = 1
+         ORDER BY l.id'
+    );
+    $query->execute(['employee_id' => $employeeId]);
+    $locations = $query->fetchAll();
+    if ($locations === []) {
+        return [];
+    }
+
+    $hasFeature = organization_has_plan_feature(
+        (int) $locations[0]['organization_id'],
+        'location_verification'
+    );
+    foreach ($locations as &$location) {
+        $setting = effective_location_verification_required(
+            $location['employee_required'],
+            $location['location_required'],
+            $location['organization_required'],
+            $hasFeature
+        );
+        $location['id'] = (int) $location['id'];
+        $location['location_verification_required'] = $setting;
+        unset(
+            $location['organization_id'],
+            $location['organization_required'],
+            $location['employee_required'],
+            $location['location_required']
+        );
+    }
+    unset($location);
+    return $locations;
+}
+
+function effective_location_verification_required(
+    mixed $employeeSetting,
+    mixed $locationSetting,
+    mixed $organizationSetting,
+    bool $featureAvailable
+): bool {
+    if (!$featureAvailable) {
+        return false;
+    }
+    if ($employeeSetting !== null) {
+        return (bool) $employeeSetting;
+    }
+    if ($locationSetting !== null) {
+        return (bool) $locationSetting;
+    }
+    return (bool) $organizationSetting;
+}
+
+function resolve_employee_clock_location(
+    PDO $pdo,
+    int $employeeId,
+    ?array $coordinates,
+    ?int $selectedLocationId,
+    ?int $preferredLocationId
+): array {
+    $locations = clock_employee_locations($pdo, $employeeId);
+    if ($locations === []) {
+        throw new ApiException(
+            403,
+            'no_assigned_location',
+            'Your employee profile is not assigned to an active work location.'
+        );
+    }
+    if ($selectedLocationId !== null || $preferredLocationId !== null) {
+        $targetId = $selectedLocationId ?? $preferredLocationId;
+        $target = null;
+        foreach ($locations as $location) {
+            if ($location['id'] === $targetId) {
+                $target = $location;
+                break;
+            }
+        }
+        if ($target === null) {
+            throw new ApiException(
+                403,
+                'location_not_assigned',
+                'Choose an active work location assigned to your employee profile.'
+            );
+        }
+        if ($target['location_verification_required']) {
+            if ($coordinates === null) {
+                throw new ApiException(
+                    400,
+                    'invalid_location',
+                    'A valid device location is required at this work location.'
+                );
+            }
+            $match = select_employee_location([$target], $coordinates);
+            return array_merge($match, ['validation_method' => 'geofence']);
+        }
+        return [
+            'id' => $target['id'],
+            'name' => $target['name'],
+            'validation_method' => 'assigned_location',
+        ];
+    }
+
+    $gpsLocations = array_values(array_filter(
+        $locations,
+        static fn (array $location): bool => $location['location_verification_required']
+    ));
+    if (count($gpsLocations) === count($locations)) {
+        if ($coordinates === null) {
+            throw new ApiException(400, 'invalid_location', 'A valid device location is required.');
+        }
+        $match = select_employee_location($locations, $coordinates);
+        return array_merge($match, ['validation_method' => 'geofence']);
+    }
+    if (count($locations) === 1) {
+        $location = $locations[0];
+        if ($location['location_verification_required']) {
+            if ($coordinates === null) {
+                throw new ApiException(400, 'invalid_location', 'A valid device location is required.');
+            }
+            $match = select_employee_location([$location], $coordinates);
+            return array_merge($match, ['validation_method' => 'geofence']);
+        }
+        return [
+            'id' => $location['id'],
+            'name' => $location['name'],
+            'validation_method' => 'assigned_location',
+        ];
+    }
+    throw new ApiException(
+        400,
+        'location_selection_required',
+        'Choose an assigned work location before recording attendance.'
+    );
 }
 
 function validate_location_payload(array $payload): array
@@ -179,31 +646,6 @@ function validate_location_payload(array $payload): array
         'longitude' => $longitude,
         'accuracy_meters' => $accuracy,
     ];
-}
-
-function match_employee_location(PDO $pdo, int $employeeId, array $coordinates): array
-{
-    $locationsQuery = $pdo->prepare(
-        'SELECT l.id, l.name, l.latitude, l.longitude, l.radius_meters,
-                l.max_accuracy_meters
-         FROM employee_locations AS el
-         INNER JOIN locations AS l ON l.id = el.location_id
-        INNER JOIN employees AS e
-          ON e.id = el.employee_id AND e.organization_id = l.organization_id
-         WHERE el.employee_id = :employee_id AND l.is_active = 1
-         ORDER BY l.id'
-    );
-    $locationsQuery->execute(['employee_id' => $employeeId]);
-    $locations = $locationsQuery->fetchAll();
-    if ($locations === []) {
-        throw new ApiException(
-            403,
-            'no_assigned_location',
-            'Your employee profile is not assigned to an active work location.'
-        );
-    }
-
-    return select_employee_location($locations, $coordinates);
 }
 
 function select_employee_location(array $locations, array $coordinates): array

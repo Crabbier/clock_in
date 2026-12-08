@@ -45,6 +45,45 @@ void main() {
     expect(organizations.single['slug'], 'northwind');
   });
 
+  test('plan requests carry the selected feature entitlements', () async {
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/developer/auth/login')) {
+        return http.Response(jsonEncode({'token': 'developer-token'}), 200);
+      }
+      expect(request.url.path.endsWith('/developer/plans'), isTrue);
+      expect(request.method, 'POST');
+      expect(request.headers['authorization'], 'Bearer developer-token');
+      expect(jsonDecode(request.body), {
+        'code': 'team',
+        'feature_codes': ['location_verification', 'schedule_calendar'],
+      });
+      return http.Response(
+        jsonEncode({
+          'plan': {
+            'id': 3,
+            'code': 'team',
+            'feature_codes': ['location_verification', 'schedule_calendar'],
+          },
+        }),
+        201,
+      );
+    });
+    final api = DeveloperApi(
+      baseUrl: 'https://mysite.test/api/',
+      client: client,
+    );
+    await api.signIn(email: 'dev@example.test', password: 'developer-password');
+    final plan = await api.createPlan({
+      'code': 'team',
+      'feature_codes': ['location_verification', 'schedule_calendar'],
+    });
+
+    expect(plan['feature_codes'], [
+      'location_verification',
+      'schedule_calendar',
+    ]);
+  });
+
   test(
     'Owner invitation acceptance is public and sends only token/password',
     () async {

@@ -1138,9 +1138,16 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                     final hasLeave = events.any(
                       (event) => event['type'] == 'leave',
                     );
+                    final hasCalendarException = events.any(
+                      (event) =>
+                          event['type'] == 'day_off' ||
+                          event['type'] == 'closure',
+                    );
                     return Material(
                       color: selected
                           ? const Color(0xFF176B58)
+                          : hasCalendarException
+                          ? const Color(0xFFF5EAF7)
                           : hasHoliday
                           ? const Color(0xFFFFF3DC)
                           : const Color(0xFFF7F9F8),
@@ -1185,6 +1192,12 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                                         ? Colors.white
                                         : const Color(0xFF5369AA),
                                   ),
+                                if (hasCalendarException)
+                                  _CalendarDot(
+                                    color: selected
+                                        ? Colors.white
+                                        : const Color(0xFF8A4F9E),
+                                  ),
                               ],
                             ),
                           ],
@@ -1213,6 +1226,10 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             _CalendarLegend(
               color: const Color(0xFF5369AA),
               label: _t('Ausencia', 'Time off'),
+            ),
+            _CalendarLegend(
+              color: const Color(0xFF8A4F9E),
+              label: _t('Cierre o día libre', 'Closure or scheduled day off'),
             ),
           ],
         ),
@@ -1297,6 +1314,43 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
           subtitle: LocalizedText(
             '${_t('Ausencia', 'Time off')} · ${event['start_time'] ?? _t('Día completo', 'Full day')}'
             '${event['end_time'] == null ? '' : ' — ${event['end_time']}'}',
+          ),
+        ),
+      );
+    }
+
+    if (type == 'closure' || type == 'day_off') {
+      final isClosure = type == 'closure';
+      final locationName = event['location_name'] as String?;
+      final reason = event['reason'] as String?;
+      return Card(
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 9),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFE7D8EC)),
+        ),
+        child: ListTile(
+          leading: _SoftIcon(
+            icon: isClosure
+                ? Icons.store_mall_directory_outlined
+                : Icons.event_busy_outlined,
+            small: true,
+          ),
+          title: LocalizedText(
+            isClosure
+                ? _t(
+                    'Cierre de empresa o sucursal',
+                    'Organization or location closure',
+                  )
+                : _t('Día libre asignado', 'Assigned day off'),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: LocalizedText(
+            [
+              if (locationName != null && locationName.isNotEmpty) locationName,
+              if (reason != null && reason.isNotEmpty) reason,
+            ].join(' · '),
           ),
         ),
       );

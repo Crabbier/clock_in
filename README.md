@@ -11,12 +11,15 @@ REST API and MySQL/MariaDB.
 - Email/password admin and manager accounts with role- and location-scoped API
   access. Sessions use expiring bearer tokens held in memory by the app.
 - Database foundations for organization-scoped data, a seeded Starter/Team
-  plan catalog, limits for active locations and employees, and
-  the per-manager/location permission matrix.
-- Multiple work locations with GPS geofences and a province-based suggested
-  time zone that can be corrected for local exceptions.
-- Employees can clock only at assigned locations; the API selects a matching
-  location from device GPS and requires clock-out at the same location.
+  plan catalog, developer-managed entitlements for GPS validation, the admin
+  schedule calendar, and daily gross estimates, limits for active locations
+  and employees, and the per-manager/location permission matrix.
+- Multiple work locations with optional GPS geofence enforcement, configurable
+  by plan, organization, location, and employee, plus a province-based
+  suggested time zone that can be corrected for local exceptions.
+- Employees can clock only at assigned locations. When GPS is disabled by the
+  effective policy, they select an assigned location; clock events record
+  whether a geofence or the assigned-location policy was used.
 - English-default trilingual English/French/Spanish kiosk, admin portal, and
   employee portal.
 - Employee portal for private shift history and
@@ -29,6 +32,17 @@ REST API and MySQL/MariaDB.
   special shifts, actual attendance, approved/pending leave, and jurisdiction
   holidays. Admins can maintain effective-dated gross hourly/annual pay,
   weekly schedules, special shifts, and payroll reference totals.
+- Admins can review schedules and attendance in a monthly calendar, assign
+  date-specific shifts, apply day-off exceptions to selected employees, and
+  record organization-wide or location-specific closures without deleting the
+  recurring schedule.
+- The kiosk can record break start/end times. Admins review and classify each
+  break as paid or unpaid; hourly gross estimates are shown only when the shift
+  has complete break tracking and the breaks are classified.
+- Admins can configure weekly, biweekly, semimonthly, or monthly pay periods,
+  review gross-pay snapshots, acknowledge exceptions, approve and lock periods,
+  then download an Excel-compatible CSV. The export is an estimate, not a
+  complete payroll ledger.
 - Work locations select one of Canada's provinces/territories or federal
   jurisdiction to source statutory holidays. Worked-holiday amounts are
   preliminary estimates with explicit review flags, not payroll-ready
@@ -170,7 +184,9 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
    nómina** to paste historical gross-pay totals for holiday estimates.
 
 The schedule uses the location's time zone and subtracts the configured unpaid
-break from weekly paid hours. Keep the start/end times on the same local day.
+break from weekly paid hours. Keep scheduled start/end times on the same local
+day. Date-specific days off and closures are reversible, audited exceptions;
+they do not delete the recurring schedule or attendance history.
 The annual salary is gross CAD; the equivalent hourly amount used for a
 preliminary holiday estimate is annual salary divided by scheduled weekly hours
 and 52.
@@ -183,8 +199,9 @@ and 52.
    `api/database/schema.sql`. For an existing installation, apply only the
    migrations that have not already been run, in this order:
    `migrate_multi_location.sql`, `migrate_employee_portal.sql`,
-   `migrate_employee_scheduling.sql`, `migrate_multi_tenant.sql`, then
-   `migrate_developer_console.sql`.
+   `migrate_employee_scheduling.sql`, `migrate_multi_tenant.sql`,
+   `migrate_developer_console.sql`, `migrate_schedule_calendar.sql`,
+   `migrate_break_tracking.sql`, then `migrate_payroll_periods.sql`.
    Do not rerun an already-applied migration.
    `migrate_multi_tenant.sql` associates all existing records with one default
    organization and assigns it a non-limited legacy plan to preserve current
@@ -220,11 +237,16 @@ and 52.
    saved, and a developer can resend (which rotates the invitation token).
    `config.example.php` is a template; do not overwrite the real database
    credentials or secrets.
-6. Upload the updated API files, including `src/holidays.php`,
-   `src/scheduling.php`, `src/admin.php`, `src/employee.php`,
-   `public/index.php`, `database/migrate_employee_scheduling.sql`,
+6. Upload the updated API files, including `src/bootstrap.php`, `src/clock.php`,
+   `src/holidays.php`, `src/scheduling.php`, `src/schedule_admin.php`,
+   `src/admin.php`, `src/employee.php`, `public/index.php`,
+   `bin/check_schema.php`, `database/migrate_employee_scheduling.sql`,
    `database/migrate_multi_tenant.sql`, `database/migrate_developer_console.sql`,
-   `src/developer.php`, and `bin/create_developer.php`.
+   `database/migrate_schedule_calendar.sql`,
+   `database/migrate_break_tracking.sql`,
+   `database/migrate_payroll_periods.sql`, `src/payroll.php`,
+   `database/schema.sql`, `src/developer.php`, and
+   `bin/create_developer.php`.
 7. Upload the **entire** `api` folder to a private directory such as
    `/home/CPANEL_USER/clock-api`, so the resulting layout is:
 
@@ -242,6 +264,9 @@ and 52.
        migrate_employee_scheduling.sql
        migrate_multi_tenant.sql
        migrate_developer_console.sql
+       migrate_schedule_calendar.sql
+       migrate_break_tracking.sql
+       migrate_payroll_periods.sql
      public/
        .htaccess
        index.php
@@ -249,6 +274,8 @@ and 52.
      src/
        admin.php
        developer.php
+       payroll.php
+       schedule_admin.php
        bootstrap.php
        clock.php
        employee.php
@@ -422,18 +449,58 @@ uploading each web artifact.
 ## API
 
 - `GET /health` — verifies that the API can connect to its database.
-- `POST /clock-events` — checks the employee PIN and assigned location geofence,
-  then records a clock-in or same-location clock-out.
+- `POST /clock-context` — validates the employee PIN and returns assigned
+  locations with their effective GPS validation requirement.
+- `POST /clock-events` — validates the employee PIN, enforces the effective
+  location policy for clock-in/out, then records clock-in/out or a break start
+  and end. Break actions do not request GPS coordinates.
 - `POST /admin/auth/login`, `GET /admin/auth/me`,
   `POST /admin/auth/logout` — administer expiring bearer-token sessions.
 - `GET/POST /admin/locations`, `PATCH /admin/locations/{id}` — manage locations
-  (creation and editing are admin-only).
+  and optional location-level GPS policy overrides (creation and editing are
+  admin-only).
+- `GET/PATCH /admin/location-validation-policy` — view or update the
+  organization-level GPS requirement.
+- `GET/PATCH /admin/employees/{id}/location-validation-policy` — view or update
+  the employee-level GPS override. `null` inherits the location or organization
+  setting.
 - `GET/POST /admin/employees`, `PATCH /admin/employees/{id}`,
   `POST /admin/employees/{id}/pin-reset` — manage employees, assignments, and
   one-time PIN generation.
 - `GET /admin/shifts`, `PATCH /admin/shifts/{id}`,
   `GET /admin/shifts/{id}/adjustments` — review shifts and record auditable
   timestamp corrections with a required reason.
+- `GET/POST /admin/shifts/{id}/breaks`,
+  `PATCH /admin/shifts/{id}/breaks/{breakId}` — review, add, classify, or
+  correct break intervals. Admin changes require a reason and are audited.
+- `PATCH /admin/shifts/{id}/break-tracking` — confirm whether a closed shift's
+  break record is complete; the confirmation is audited.
+- `GET /admin/schedule/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD[&location_id=id]`
+  — return scheduled shifts, closures, individual days off, leave, holidays,
+  and actual attendance for up to 62 days.
+- `GET/PUT /admin/pay-schedule` — read or configure weekly, biweekly,
+  semimonthly, or monthly periods and the payday offset. Changes require an
+  audit reason.
+- `GET /admin/payroll/period?on_date=YYYY-MM-DD` — return the selected period
+  and adjacent periods.
+- `GET/POST /admin/payroll/runs` — list a period's run or create its draft;
+  run creation snapshots attendance, break, location, and compensation data.
+- `GET /admin/payroll/runs/{id}` and
+  `PATCH /admin/payroll/runs/{id}/refresh` — view or refresh a draft snapshot.
+- `PATCH /admin/payroll/runs/{id}/approve` and
+  `PATCH /admin/payroll/runs/{id}/lock` — acknowledge review flags, approve,
+  then freeze the run before export.
+- `GET /admin/payroll/runs/{id}/export.csv` — download an Excel-compatible
+  CSV from a locked run. The Developer plan entitlement `payroll_export` and
+  `daily_gross_estimates` must both be enabled.
+- `POST /admin/schedule/shifts` — assign a date-specific shift to selected
+  employees.
+- `POST /admin/schedule/day-offs` and
+  `PATCH /admin/schedule/day-offs/{id}` — apply or cancel date-specific
+  employee day-off exceptions.
+- `POST /admin/schedule/closures` and
+  `PATCH /admin/schedule/closures/{id}` — add or cancel organization-wide or
+  location-specific closure dates.
 - `GET /admin/employees/{id}/employment`,
   `PUT /admin/employees/{id}/employment` — edit the employee profile, portal
   email, location assignments, effective-dated compensation, and weekly schedule
@@ -465,11 +532,23 @@ The request body for clock events is:
 ```json
 {
   "pin": "six-digit-code",
+  "action": "clock_in",
+  "location_id": 12,
   "latitude": 43.6532,
   "longitude": -79.3832,
   "accuracy_m": 12.5
 }
 ```
+
+For the new kiosk, `action` is `clock_in`, `clock_out`, `break_start`, or
+`break_end`. Send `location_id` when the employee selects an assigned location;
+send coordinates only when the effective location policy requires GPS.
+Break actions never collect or send coordinates. A new kiosk asks employees to
+confirm whether all breaks were recorded when they clock out; an unconfirmed
+record blocks the gross estimate until an administrator reviews it. Older kiosk
+clients may omit `action` and retain the prior clock-in/clock-out toggle, but
+do not support breaks and their break records require review.
+Explicit `clock_out` actions include a boolean `breaks_complete` confirmation.
 
 For admin endpoints, send `Authorization: Bearer <token>` after signing in.
 Admin tokens expire after eight hours. Passwords must contain at least 12
@@ -505,15 +584,24 @@ jurisdiction. Quebec locations must also select Good Friday or Easter Monday.
 Holiday estimates use stored regular wages, vacation pay, paid days, work hours,
 and configured compensation. Missing lookback data, eligibility conditions,
 holiday-choice agreements, and less common territorial rules are explicitly
-flagged as **Requires review**. Unpaid breaks are not recorded during clock-in;
-actual-shift estimates therefore flag elapsed-time estimates for review.
+flagged as **Requires review**. Each new shift asks the employee to confirm at
+clock-out that all breaks were recorded. Historical shifts and shifts that need
+manager review remain unconfirmed until an administrator updates their break
+record.
 
-These are preliminary estimates, not an approved payroll calculation. The
-current app does not import a complete payroll ledger, calculate overtime or
-tax, account for commissions, union agreements, or industry/job exemptions, or
-fully resolve every substitution/eligibility exception. Check each estimate
-against the linked official rule and have an Ontario/Canadian payroll
-professional validate the result before using it for payment or remittance.
+Actual shift hours are split by local calendar date. Hourly gross estimates
+subtract only breaks explicitly classified as unpaid. An incomplete break
+record, an unclassified break, or missing effective compensation blocks the
+estimate and requires review. Annual salary is represented only as an
+hourly-equivalent labor-cost estimate, not the employee's daily paycheck.
+
+These are preliminary base-wage estimates, not an approved payroll
+calculation. They exclude overtime, holiday premiums, vacation-pay treatment,
+taxes, deductions, commissions, union agreements, industry/job exemptions,
+and final payroll-period approvals. The current app does not import a complete
+payroll ledger or calculate net pay. Check estimates against the linked
+official rule and have an Ontario/Canadian payroll professional validate them
+before using them for payment or remittance.
 
 The holiday rule references currently used include the official guidance from
 [Ontario](https://www.ontario.ca/document/your-guide-employment-standards-act-0/public-holidays),

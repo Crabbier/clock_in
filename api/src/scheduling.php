@@ -879,6 +879,26 @@ function create_employee_special_shift(
                 'A special shift is already scheduled for this employee, location and date.'
             );
         }
+        $dayOff = $pdo->prepare(
+            'SELECT id FROM employee_schedule_day_offs
+             WHERE employee_id = :employee_id
+               AND shift_date = :shift_date
+               AND (location_id IS NULL OR location_id = :location_id)
+               AND cancelled_at_utc IS NULL
+             LIMIT 1'
+        );
+        $dayOff->execute([
+            'employee_id' => $employeeId,
+            'shift_date' => $shift['shift_date'],
+            'location_id' => $shift['location_id'],
+        ]);
+        if ($dayOff->fetchColumn() !== false) {
+            throw new ApiException(
+                409,
+                'day_off_exists',
+                'Remove the day-off exception before assigning a shift.'
+            );
+        }
 
         $insert = $pdo->prepare(
             'INSERT INTO employee_special_shifts (
@@ -946,7 +966,7 @@ function cancel_employee_special_shift(
 function active_employee_compensation(int $employeeId, string $date): ?array
 {
     $query = database()->prepare(
-        'SELECT compensation_type, gross_amount, standard_weekly_hours,
+        'SELECT id, compensation_type, gross_amount, standard_weekly_hours,
                 vacation_pay_percent, holiday_work_option,
                 holiday_option_agreed, agreement_note, effective_from,
                 effective_to
@@ -1005,6 +1025,14 @@ function employee_calendar(int $employeeId): array
     $locationQuery->execute(['employee_id' => $employeeId]);
     $locations = $locationQuery->fetchAll();
     $locationsById = [];
+    $organizationIdQuery = database()->prepare(
+        'SELECT organization_id FROM employees WHERE id = :employee_id'
+    );
+    $organizationIdQuery->execute(['employee_id' => $employeeId]);
+    $organizationId = $organizationIdQuery->fetchColumn();
+    if ($organizationId === false) {
+        throw new ApiException(404, 'employee_not_found', 'The employee was not found.');
+    }
     foreach ($locations as $location) {
         $location['id'] = (int) $location['id'];
         $locationsById[$location['id']] = $location;
@@ -1105,6 +1133,85 @@ function employee_calendar(int $employeeId): array
         }
     }
 
+    $dayOffQuery = database()->prepare(
+        'SELECT d.id, d.location_id, d.shift_date, d.reason, l.name AS location_name
+         FROM employee_schedule_day_offs AS d
+         LEFT JOIN locations AS l ON l.id = d.location_id
+         WHERE d.employee_id = :employee_id
+           AND d.shift_date BETWEEN :calendar_start AND :calendar_end
+           AND d.cancelled_at_utc IS NULL
+         ORDER BY d.shift_date'
+    );
+    $dayOffQuery->execute([
+        'employee_id' => $employeeId,
+        'calendar_start' => $from,
+        'calendar_end' => $to,
+    ]);
+    $dayOffMap = [];
+    $dayOffsByDate = [];
+    foreach ($dayOffQuery->fetchAll() as $dayOff) {
+        $locationId = $dayOff['location_id'] === null
+            ? 0
+            : (int) $dayOff['location_id'];
+        if ($locationId !== 0 && !isset($locationsById[$locationId])) {
+            continue;
+        }
+        $dayOffMap[$dayOff['shift_date']][$locationId] = true;
+        $dayOffsByDate[$dayOff['shift_date']][] = [
+            'type' => 'day_off',
+            'id' => (int) $dayOff['id'],
+            'date' => $dayOff['shift_date'],
+            'location_id' => $locationId === 0 ? null : $locationId,
+            'location_name' => $dayOff['location_name'],
+            'reason' => $dayOff['reason'],
+        ];
+    }
+
+    $closureQuery = database()->prepare(
+        'SELECT c.id, c.location_id, c.start_date, c.end_date, c.reason,
+                l.name AS location_name
+         FROM organization_schedule_closures AS c
+         LEFT JOIN locations AS l ON l.id = c.location_id
+         WHERE c.organization_id = :organization_id
+           AND c.cancelled_at_utc IS NULL
+           AND c.start_date <= :calendar_end
+           AND c.end_date >= :calendar_start
+         ORDER BY c.start_date'
+    );
+    $closureQuery->execute([
+        'organization_id' => $organizationId,
+        'calendar_start' => $from,
+        'calendar_end' => $to,
+    ]);
+    $closuresByDate = [];
+    $closuresEventsByDate = [];
+    foreach ($closureQuery->fetchAll() as $closure) {
+        $locationId = $closure['location_id'] === null
+            ? 0
+            : (int) $closure['location_id'];
+        if ($locationId !== 0 && !isset($locationsById[$locationId])) {
+            continue;
+        }
+        $closureStart = new DateTimeImmutable($closure['start_date']);
+        $closureEnd = new DateTimeImmutable($closure['end_date']);
+        for (
+            $date = $closureStart > $fromDate ? $closureStart : $fromDate;
+            $date <= ($closureEnd < $toDate ? $closureEnd : $toDate);
+            $date = $date->modify('+1 day')
+        ) {
+            $dateString = $date->format('Y-m-d');
+            $closuresByDate[$dateString][$locationId] = true;
+            $closuresEventsByDate[$dateString][] = [
+                'type' => 'closure',
+                'id' => (int) $closure['id'],
+                'date' => $dateString,
+                'location_id' => $locationId === 0 ? null : $locationId,
+                'location_name' => $closure['location_name'],
+                'reason' => $closure['reason'],
+            ];
+        }
+    }
+
     $utcStart = (new DateTimeImmutable($from . 'T00:00:00', new DateTimeZone('UTC')))
         ->modify('-1 day');
     $utcEnd = (new DateTimeImmutable($to . 'T23:59:59', new DateTimeZone('UTC')))
@@ -1176,6 +1283,10 @@ function employee_calendar(int $employeeId): array
                 $location = $locationsById[$day['location_id']] ?? null;
                 if (
                     $location !== null &&
+                    !isset($dayOffMap[$dateString][0]) &&
+                    !isset($dayOffMap[$dateString][$day['location_id']]) &&
+                    !isset($closuresByDate[$dateString][0]) &&
+                    !isset($closuresByDate[$dateString][$day['location_id']]) &&
                     !isset($specialByDate[$dateString][$day['location_id']]) &&
                     !isset($actualByDate[$dateString][$day['location_id']])
                 ) {
@@ -1204,7 +1315,11 @@ function employee_calendar(int $employeeId): array
         }
 
         foreach ($specialByDate[$dateString] ?? [] as $locationId => $special) {
-            if (isset($actualByDate[$dateString][$locationId])) {
+            if (
+                isset($dayOffMap[$dateString][0]) ||
+                isset($dayOffMap[$dateString][$locationId]) ||
+                isset($actualByDate[$dateString][$locationId])
+            ) {
                 continue;
             }
             $location = $locationsById[$locationId];
@@ -1312,6 +1427,11 @@ function employee_calendar(int $employeeId): array
                 'decision_note' => $leave['decision_note'],
             ];
         }
+        array_push(
+            $events,
+            ...($dayOffsByDate[$dateString] ?? []),
+            ...($closuresEventsByDate[$dateString] ?? [])
+        );
     }
 
     usort($events, static function (array $left, array $right): int {
@@ -1319,7 +1439,15 @@ function employee_calendar(int $employeeId): array
         if ($date !== 0) {
             return $date;
         }
-        $priority = ['holiday' => 0, 'leave' => 1, 'actual' => 2, 'special' => 3, 'scheduled' => 4];
+        $priority = [
+            'holiday' => 0,
+            'closure' => 1,
+            'day_off' => 2,
+            'leave' => 3,
+            'actual' => 4,
+            'special' => 5,
+            'scheduled' => 6,
+        ];
         return ($priority[$left['type']] ?? 5) <=> ($priority[$right['type']] ?? 5);
     });
 
@@ -1351,7 +1479,8 @@ function calendar_shift_event(
     string $source,
     array $payHistory,
     bool $scheduledRegularDay = false,
-    bool $overlapsApprovedLeave = false
+    bool $overlapsApprovedLeave = false,
+    bool $breaksIncluded = false
 ): array {
     $event = [
         'type' => $source,
@@ -1408,8 +1537,10 @@ function calendar_shift_event(
     if ($source === 'actual') {
         $event['holiday_work_pay']['review_required'] = true;
         $event['holiday_work_pay']['status'] = 'requires_review';
-        $event['holiday_work_pay']['review_reasons'][] =
-            'Clock-in/out elapsed time does not record unpaid breaks.';
+        if (!$breaksIncluded) {
+            $event['holiday_work_pay']['review_reasons'][] =
+                'Actual break intervals and paid status have not been verified.';
+        }
     }
 
     return $event;

@@ -14,8 +14,23 @@ $plan = validate_developer_plan([
     'monthly_price_cents' => 1200,
     'currency_code' => 'CAD',
     'is_active' => true,
+    'feature_codes' => [
+        'location_verification',
+        'schedule_calendar',
+        'daily_gross_estimates',
+        'payroll_export',
+    ],
 ]);
-if ($plan['name'] !== 'Pro' || $plan['max_locations'] !== null) {
+if (
+    $plan['name'] !== 'Pro' ||
+    $plan['max_locations'] !== null ||
+    $plan['feature_codes'] !== [
+        'daily_gross_estimates',
+        'location_verification',
+        'payroll_export',
+        'schedule_calendar',
+    ]
+) {
     throw new RuntimeException('Plan validation must trim names and allow unlimited null caps.');
 }
 
@@ -30,6 +45,25 @@ $noPricePlan = validate_developer_plan([
 ]);
 if ($noPricePlan['monthly_price_cents'] !== null) {
     throw new RuntimeException('Plans may remain unpriced until billing is configured.');
+}
+
+$unsupportedFeatureRejected = false;
+try {
+    validate_developer_plan([
+        'code' => 'unsupported-feature',
+        'name' => 'Unsupported feature',
+        'max_locations' => 1,
+        'max_active_employees' => 20,
+        'monthly_price_cents' => null,
+        'currency_code' => 'CAD',
+        'is_active' => true,
+        'feature_codes' => ['unknown_feature'],
+    ]);
+} catch (ApiException $error) {
+    $unsupportedFeatureRejected = $error->errorCode === 'invalid_plan';
+}
+if (!$unsupportedFeatureRejected) {
+    throw new RuntimeException('Unknown plan features must be rejected.');
 }
 
 $invalidPlanRejected = false;

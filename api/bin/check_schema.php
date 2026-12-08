@@ -14,23 +14,71 @@ $requiredColumns = [
         'organization_id',
         'jurisdiction',
         'quebec_easter_holiday',
+        'location_verification_required',
     ],
     'employees' => [
         'organization_id',
         'hired_on',
+        'location_verification_required',
     ],
     'admin_users' => [
         'organization_id',
+    ],
+    'organizations' => [
+        'location_verification_required',
+    ],
+    'clock_events' => [
+        'shift_break_id',
+        'validation_method',
+    ],
+    'shift_breaks' => [
+        'payment_classification',
+    ],
+    'shifts' => [
+        'break_tracking_complete',
+    ],
+    'organization_pay_schedules' => [
+        'frequency',
+        'anchor_date',
+        'pay_day_offset_days',
+    ],
+    'payroll_runs' => [
+        'period_start',
+        'period_end',
+        'pay_date',
+        'status',
+        'total_gross_estimate',
+        'review_required_count',
+    ],
+    'payroll_run_lines' => [
+        'gross_amount_estimate',
+        'review_status',
+        'source_shift_updated_at_utc',
+        'source_location_updated_at_utc',
+        'source_breaks_updated_at_utc',
+        'source_compensation_id',
     ],
 ];
 
 $requiredTables = [
     'organizations',
     'organization_subscriptions',
+    'plan_feature_catalog',
+    'plan_feature_entitlements',
     'admin_location_permissions',
     'employee_portal_accounts',
     'employee_compensation',
     'employee_schedules',
+    'organization_schedule_closures',
+    'employee_schedule_day_offs',
+    'shift_breaks',
+    'shift_break_adjustments',
+    'shift_break_tracking_adjustments',
+    'organization_pay_schedules',
+    'organization_pay_schedule_changes',
+    'payroll_runs',
+    'payroll_run_lines',
+    'payroll_run_events',
 ];
 
 try {

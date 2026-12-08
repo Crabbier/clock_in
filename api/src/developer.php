@@ -210,7 +210,33 @@ function developer_list_plans(): array
                 monthly_price_cents, currency_code, is_active
          FROM plan_catalog ORDER BY id'
     )->fetchAll();
+    foreach ($rows as &$row) {
+        $row['feature_codes'] = developer_plan_feature_codes((int) $row['id']);
+    }
+    unset($row);
     return array_map('developer_plan_payload', $rows);
+}
+
+function developer_supported_plan_features(): array
+{
+    return [
+        'location_verification' => 'GPS location verification',
+        'schedule_calendar' => 'Admin schedule calendar',
+        'daily_gross_estimates' => 'Daily gross estimates',
+        'payroll_export' => 'Payroll period approval and export',
+    ];
+}
+
+function developer_plan_feature_codes(int $planId): array
+{
+    $query = database()->prepare(
+        'SELECT feature_code
+         FROM plan_feature_entitlements
+         WHERE plan_id = :plan_id AND is_enabled = 1
+         ORDER BY feature_code'
+    );
+    $query->execute(['plan_id' => $planId]);
+    return array_map('strval', $query->fetchAll(PDO::FETCH_COLUMN));
 }
 
 function developer_plan_payload(array $plan): array
@@ -228,6 +254,7 @@ function developer_plan_payload(array $plan): array
             : (int) $plan['monthly_price_cents'],
         'currency_code' => $plan['currency_code'],
         'is_active' => (bool) $plan['is_active'],
+        'feature_codes' => $plan['feature_codes'] ?? [],
     ];
 }
 
@@ -239,6 +266,24 @@ function validate_developer_plan(array $payload, ?array $existing = null): array
             ? $payload[$field]
             : ($existing[$field] ?? null);
     }
+    $featureCodes = array_key_exists('feature_codes', $payload)
+        ? $payload['feature_codes']
+        : ($existing['feature_codes'] ?? []);
+    if (!is_array($featureCodes) || count($featureCodes) > count(developer_supported_plan_features())) {
+        throw new ApiException(400, 'invalid_plan', 'Choose supported plan features.');
+    }
+    $supportedFeatures = developer_supported_plan_features();
+    $normalizedFeatureCodes = [];
+    foreach ($featureCodes as $featureCode) {
+        if (!is_string($featureCode) || !isset($supportedFeatures[$featureCode])) {
+            throw new ApiException(400, 'invalid_plan', 'Choose supported plan features.');
+        }
+        if (in_array($featureCode, $normalizedFeatureCodes, true)) {
+            throw new ApiException(400, 'invalid_plan', 'Plan features must be unique.');
+        }
+        $normalizedFeatureCodes[] = $featureCode;
+    }
+    sort($normalizedFeatureCodes);
     if (
         !is_string($values['code']) ||
         preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/', $values['code']) !== 1
@@ -288,14 +333,36 @@ function validate_developer_plan(array $payload, ?array $existing = null): array
         throw new ApiException(400, 'invalid_plan', 'Plan is_active must be a boolean.');
     }
     $values['is_active'] = (bool) $values['is_active'];
+    $values['feature_codes'] = $normalizedFeatureCodes;
     return $values;
+}
+
+function developer_save_plan_features(PDO $pdo, int $planId, array $featureCodes): void
+{
+    $delete = $pdo->prepare(
+        'DELETE FROM plan_feature_entitlements WHERE plan_id = :plan_id'
+    );
+    $delete->execute(['plan_id' => $planId]);
+
+    $insert = $pdo->prepare(
+        'INSERT INTO plan_feature_entitlements (plan_id, feature_code, is_enabled)
+         VALUES (:plan_id, :feature_code, 1)'
+    );
+    foreach ($featureCodes as $featureCode) {
+        $insert->execute([
+            'plan_id' => $planId,
+            'feature_code' => $featureCode,
+        ]);
+    }
 }
 
 function developer_create_plan(array $payload): array
 {
     $plan = validate_developer_plan($payload);
+    $pdo = database();
+    $pdo->beginTransaction();
     try {
-        $insert = database()->prepare(
+        $insert = $pdo->prepare(
             'INSERT INTO plan_catalog (
                 code, name, max_locations, max_active_employees,
                 monthly_price_cents, currency_code, is_active
@@ -304,14 +371,26 @@ function developer_create_plan(array $payload): array
                 :monthly_price_cents, :currency_code, :is_active
              )'
         );
-        $insert->execute($plan);
+        $insertValues = $plan;
+        unset($insertValues['feature_codes']);
+        $insert->execute($insertValues);
+        $plan['id'] = (int) $pdo->lastInsertId();
+        developer_save_plan_features($pdo, $plan['id'], $plan['feature_codes']);
+        $pdo->commit();
     } catch (PDOException $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         if ($error->getCode() === '23000') {
             throw new ApiException(409, 'plan_code_exists', 'A plan with that code already exists.');
         }
         throw $error;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
     }
-    $plan['id'] = (int) database()->lastInsertId();
     return developer_plan_payload($plan);
 }
 
@@ -330,6 +409,7 @@ function developer_update_plan(int $planId, array $payload): array
         if ($existing === false) {
             throw new ApiException(404, 'plan_not_found', 'The plan was not found.');
         }
+        $existing['feature_codes'] = developer_plan_feature_codes($planId);
         $plan = validate_developer_plan($payload, $existing);
         if ($plan['code'] !== $existing['code']) {
             $referenced = $pdo->prepare(
@@ -350,7 +430,10 @@ function developer_update_plan(int $planId, array $payload): array
                  WHERE id = :id'
             );
             $plan['id'] = $planId;
-            $update->execute($plan);
+            $updateValues = $plan;
+            unset($updateValues['feature_codes']);
+            $update->execute($updateValues);
+            developer_save_plan_features($pdo, $planId, $plan['feature_codes']);
         } catch (PDOException $error) {
             if ($error->getCode() === '23000') {
                 throw new ApiException(409, 'plan_code_exists', 'A plan with that code already exists.');

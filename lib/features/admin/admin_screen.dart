@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/admin_api.dart';
+import '../../data/payroll_file_download.dart';
 import '../../location/address_geocoding_service.dart';
 import '../../l10n/language_picker.dart';
 
@@ -32,7 +33,12 @@ class _AdminScreenState extends State<AdminScreen> {
   List<Map<String, dynamic>> _employees = [];
   List<Map<String, dynamic>> _shifts = [];
   List<Map<String, dynamic>> _leaveRequests = [];
+  Map<String, dynamic> _locationValidationPolicy = const {};
+  List<Map<String, dynamic>> _calendarEvents = [];
+  DateTime _calendarMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  int? _calendarLocationFilter;
   int _selectedPage = 0;
+  int _payrollReloadKey = 0;
   int? _shiftLocationFilter;
   String _shiftStatus = 'all';
   String _leaveStatus = 'pending';
@@ -82,7 +88,7 @@ class _AdminScreenState extends State<AdminScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait([
+      final results = await Future.wait<dynamic>([
         widget.api.locations(),
         widget.api.employees(),
         widget.api.shifts(
@@ -90,6 +96,7 @@ class _AdminScreenState extends State<AdminScreen> {
           status: _shiftStatus,
         ),
         widget.api.leaveRequests(status: _leaveStatus),
+        widget.api.locationValidationPolicy(),
       ]);
       if (!mounted) return;
       setState(() {
@@ -97,12 +104,21 @@ class _AdminScreenState extends State<AdminScreen> {
         _employees = results[1];
         _shifts = results[2];
         _leaveRequests = results[3];
+        _locationValidationPolicy = results[4] as Map<String, dynamic>;
       });
     } on AdminApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _refreshCurrentPage() async {
+    if (_selectedPage == 5) {
+      setState(() => _payrollReloadKey++);
+      return;
+    }
+    await _refresh();
   }
 
   Future<void> _signOut() async {
@@ -132,7 +148,11 @@ class _AdminScreenState extends State<AdminScreen> {
   Future<void> _createOrEditLocation({Map<String, dynamic>? location}) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (context) => _LocationEditor(location: location),
+      builder: (context) => _LocationEditor(
+        location: location,
+        locationValidationAvailable:
+            _locationValidationPolicy['available'] == true,
+      ),
     );
     if (result == null) return;
     try {
@@ -147,6 +167,99 @@ class _AdminScreenState extends State<AdminScreen> {
     } on AdminApiException catch (error) {
       _showMessage(error.message);
     }
+  }
+
+  Future<void> _saveOrganizationLocationPolicy(bool required) async {
+    try {
+      final policy = await widget.api.updateLocationValidationPolicy(
+        isRequired: required,
+      );
+      if (!mounted) return;
+      setState(() => _locationValidationPolicy = policy);
+      _showMessage('Política de validación de ubicación actualizada.');
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _editEmployeeLocationValidation(
+    Map<String, dynamic> employee,
+  ) async {
+    final employeeId = employee['id'] as int;
+    Map<String, dynamic> policy;
+    try {
+      policy = await widget.api.employeeLocationValidationPolicy(employeeId);
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+      return;
+    }
+    if (!mounted) return;
+    final selection = await showDialog<String>(
+      context: context,
+      builder: (context) => _EmployeeLocationValidationDialog(
+        employeeName: employee['full_name'] as String? ?? '',
+        locations: (policy['locations'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList(),
+        locale: widget.locale,
+      ),
+    );
+    if (selection == null) return;
+    final required = switch (selection) {
+      'required' => true,
+      'not_required' => false,
+      _ => null,
+    };
+    try {
+      await widget.api.updateEmployeeLocationValidationPolicy(
+        employeeId: employeeId,
+        isRequired: required,
+      );
+      _showMessage('Validación de ubicación del empleado actualizada.');
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _loadScheduleCalendar() async {
+    if (_locationValidationPolicy['schedule_calendar_available'] == false) {
+      return;
+    }
+    setState(() => _isLoading = true);
+    try {
+      final firstOfMonth = DateTime(_calendarMonth.year, _calendarMonth.month);
+      final gridStart = firstOfMonth.subtract(
+        Duration(days: firstOfMonth.weekday - 1),
+      );
+      final gridEnd = gridStart.add(const Duration(days: 41));
+      final events = await widget.api.scheduleCalendar(
+        from: _calendarDateString(gridStart),
+        to: _calendarDateString(gridEnd),
+        locationId: _calendarLocationFilter,
+      );
+      if (!mounted) return;
+      setState(() => _calendarEvents = events);
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  String _calendarDateString(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  void _moveCalendarMonth(int amount) {
+    setState(() {
+      _calendarMonth = DateTime(
+        _calendarMonth.year,
+        _calendarMonth.month + amount,
+      );
+    });
+    _loadScheduleCalendar();
   }
 
   Future<void> _createEmployee() async {
@@ -727,13 +840,17 @@ class _AdminScreenState extends State<AdminScreen> {
                 selectedIndex: _selectedPage,
                 onDestinationSelected: (index) {
                   setState(() => _selectedPage = index);
-                  if (index >= 2) _refresh();
+                  if (index == 2) {
+                    _loadScheduleCalendar();
+                  } else if (index == 3 || index == 4) {
+                    _refresh();
+                  }
                 },
                 leading: const Padding(
                   padding: EdgeInsets.fromLTRB(12, 16, 12, 28),
                   child: _AdminBrand(compact: true),
                 ),
-                destinations: const [
+                destinations: [
                   NavigationRailDestination(
                     icon: Icon(Icons.badge_outlined),
                     selectedIcon: Icon(Icons.badge),
@@ -745,6 +862,11 @@ class _AdminScreenState extends State<AdminScreen> {
                     label: LocalizedText('Sucursales'),
                   ),
                   NavigationRailDestination(
+                    icon: Icon(Icons.calendar_month_outlined),
+                    selectedIcon: Icon(Icons.calendar_month),
+                    label: LocalizedText('Calendario'),
+                  ),
+                  NavigationRailDestination(
                     icon: Icon(Icons.schedule_outlined),
                     selectedIcon: Icon(Icons.schedule),
                     label: LocalizedText('Turnos'),
@@ -754,6 +876,12 @@ class _AdminScreenState extends State<AdminScreen> {
                     selectedIcon: Icon(Icons.event_available),
                     label: LocalizedText('Ausencias'),
                   ),
+                  if (_isAdmin)
+                    const NavigationRailDestination(
+                      icon: Icon(Icons.payments_outlined),
+                      selectedIcon: Icon(Icons.payments),
+                      label: LocalizedText('Nómina'),
+                    ),
                 ],
               ),
             Expanded(
@@ -769,7 +897,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     child: _isLoading
                         ? const Center(child: CircularProgressIndicator())
                         : RefreshIndicator(
-                            onRefresh: _refresh,
+                            onRefresh: _refreshCurrentPage,
                             child: _buildSelectedPage(),
                           ),
                   ),
@@ -785,9 +913,13 @@ class _AdminScreenState extends State<AdminScreen> {
               selectedIndex: _selectedPage,
               onDestinationSelected: (index) {
                 setState(() => _selectedPage = index);
-                if (index >= 2) _refresh();
+                if (index == 2) {
+                  _loadScheduleCalendar();
+                } else if (index == 3 || index == 4) {
+                  _refresh();
+                }
               },
-              destinations: const [
+              destinations: [
                 NavigationDestination(
                   icon: Icon(Icons.badge_outlined),
                   selectedIcon: Icon(Icons.badge),
@@ -799,6 +931,11 @@ class _AdminScreenState extends State<AdminScreen> {
                   label: 'Sucursales',
                 ),
                 NavigationDestination(
+                  icon: Icon(Icons.calendar_month_outlined),
+                  selectedIcon: Icon(Icons.calendar_month),
+                  label: 'Calendario',
+                ),
+                NavigationDestination(
                   icon: Icon(Icons.schedule_outlined),
                   selectedIcon: Icon(Icons.schedule),
                   label: 'Turnos',
@@ -808,6 +945,12 @@ class _AdminScreenState extends State<AdminScreen> {
                   selectedIcon: Icon(Icons.event_available),
                   label: 'Ausencias',
                 ),
+                if (_isAdmin)
+                  const NavigationDestination(
+                    icon: Icon(Icons.payments_outlined),
+                    selectedIcon: Icon(Icons.payments),
+                    label: 'Nómina',
+                  ),
               ],
             ),
     );
@@ -817,7 +960,9 @@ class _AdminScreenState extends State<AdminScreen> {
     final title = switch (_selectedPage) {
       0 => 'Empleados',
       1 => 'Sucursales',
-      2 => 'Turnos',
+      2 => 'Calendario',
+      3 => 'Turnos',
+      5 => 'Nómina',
       _ => 'Ausencias',
     };
     return Padding(
@@ -848,7 +993,7 @@ class _AdminScreenState extends State<AdminScreen> {
               'Actualizar',
               Localizations.localeOf(context),
             ),
-            onPressed: _isLoading ? null : _refresh,
+            onPressed: _isLoading ? null : _refreshCurrentPage,
             icon: const Icon(Icons.refresh),
           ),
           LanguagePicker(
@@ -874,7 +1019,18 @@ class _AdminScreenState extends State<AdminScreen> {
     return switch (_selectedPage) {
       0 => _buildEmployeesPage(),
       1 => _buildLocationsPage(),
-      2 => _buildShiftsPage(),
+      2 => _buildScheduleCalendarPage(),
+      3 => _buildShiftsPage(),
+      5 => _PayrollPage(
+        api: widget.api,
+        locale: widget.locale,
+        reloadKey: _payrollReloadKey,
+        available:
+            _locationValidationPolicy['payroll_export_available'] == true &&
+            _locationValidationPolicy['daily_gross_estimates_available'] ==
+                true,
+        onMessage: _showMessage,
+      ),
       _ => _buildLeaveRequestsPage(),
     };
   }
@@ -895,6 +1051,19 @@ class _AdminScreenState extends State<AdminScreen> {
             label: const LocalizedText('Añadir empleado'),
           ),
         ),
+        if (_isAdmin &&
+            _locationValidationPolicy['daily_gross_estimates_available'] !=
+                true) ...[
+          const SizedBox(height: 10),
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(14),
+              child: LocalizedText(
+                'Daily gross estimates are not included in the current plan.',
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         if (_employees.isEmpty)
           const _EmptyState(
@@ -1015,6 +1184,9 @@ class _AdminScreenState extends State<AdminScreen> {
               if (action == 'pin') _resetPin(employee);
               if (action == 'status' && _isAdmin) _toggleEmployee(employee);
               if (action == 'locations') _editEmployeeLocations(employee);
+              if (action == 'location_validation' && _isAdmin) {
+                _editEmployeeLocationValidation(employee);
+              }
               if (action == 'employment' && _isAdmin) {
                 _editEmployeeEmployment(employee);
               }
@@ -1040,6 +1212,15 @@ class _AdminScreenState extends State<AdminScreen> {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
+              if (_isAdmin && _locationValidationPolicy['available'] == true)
+                const PopupMenuItem(
+                  value: 'location_validation',
+                  child: ListTile(
+                    leading: Icon(Icons.location_searching_outlined),
+                    title: LocalizedText('Validación de ubicación'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
               if (_isAdmin)
                 const PopupMenuItem(
                   value: 'employment',
@@ -1133,6 +1314,10 @@ class _AdminScreenState extends State<AdminScreen> {
                 )
               : null,
         ),
+        if (_isAdmin) ...[
+          const SizedBox(height: 12),
+          _organizationLocationValidationCard(),
+        ],
         const SizedBox(height: 14),
         if (_locations.isEmpty)
           const _EmptyState(
@@ -1143,6 +1328,24 @@ class _AdminScreenState extends State<AdminScreen> {
         else
           ..._locations.map(_locationCard),
       ],
+    );
+  }
+
+  Widget _organizationLocationValidationCard() {
+    final available = _locationValidationPolicy['available'] == true;
+    final required = _locationValidationPolicy['organization_required'] == true;
+    return Card(
+      child: SwitchListTile(
+        title: const LocalizedText('Exigir validación GPS en la organización'),
+        subtitle: LocalizedText(
+          available
+              ? 'Se puede sobrescribir por sucursal o empleado.'
+              : 'Esta función no está incluida en el plan actual.',
+        ),
+        value: available && required,
+        onChanged: available ? _saveOrganizationLocationPolicy : null,
+        secondary: const Icon(Icons.my_location_outlined),
+      ),
     );
   }
 
@@ -1227,6 +1430,621 @@ class _AdminScreenState extends State<AdminScreen> {
     'FE' => 'Federal',
     _ => code,
   };
+
+  Widget _buildScheduleCalendarPage() {
+    if (_locationValidationPolicy['schedule_calendar_available'] != true) {
+      return const _EmptyState(
+        icon: Icons.lock_outline,
+        title: 'Calendario no disponible',
+        message: 'El plan actual no incluye el calendario de horarios.',
+      );
+    }
+
+    final firstOfMonth = DateTime(_calendarMonth.year, _calendarMonth.month);
+    final gridStart = firstOfMonth.subtract(
+      Duration(days: firstOfMonth.weekday - 1),
+    );
+    final eventsByDate = <String, List<Map<String, dynamic>>>{};
+    for (final event in _calendarEvents) {
+      final date = event['date'];
+      if (date is String) {
+        eventsByDate.putIfAbsent(date, () => []).add(event);
+      }
+    }
+    final locale = Localizations.localeOf(context);
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
+      children: [
+        _buildSectionHeader(
+          'Calendario de horarios',
+          'Revisa turnos, días libres, cierres y asistencia real.',
+          action: IconButton(
+            tooltip: translateUiText('Actualizar', locale),
+            onPressed: _isLoading ? null : _loadScheduleCalendar,
+            icon: const Icon(Icons.refresh),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            IconButton(
+              tooltip: translateUiText('Mes anterior', locale),
+              onPressed: () => _moveCalendarMonth(-1),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Center(
+                child: Text(
+                  MaterialLocalizations.of(
+                    context,
+                  ).formatMonthYear(_calendarMonth),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: translateUiText('Mes siguiente', locale),
+              onPressed: () => _moveCalendarMonth(1),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: 250,
+          child: DropdownButtonFormField<int?>(
+            initialValue: _calendarLocationFilter,
+            decoration: InputDecoration(
+              labelText: translateUiText('Todas las sucursales', locale),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+            items: [
+              DropdownMenuItem<int?>(
+                value: null,
+                child: LocalizedText('Todas las sucursales'),
+              ),
+              ..._locations.map(
+                (location) => DropdownMenuItem<int?>(
+                  value: location['id'] as int,
+                  child: LocalizedText(location['name'] as String),
+                ),
+              ),
+            ],
+            onChanged: (value) {
+              setState(() => _calendarLocationFilter = value);
+              _loadScheduleCalendar();
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          children: const [
+            _CalendarLegend(color: Color(0xFF176B58), label: 'Programado'),
+            _CalendarLegend(color: Color(0xFF356CA5), label: 'Trabajado'),
+            _CalendarLegend(color: Color(0xFFB36B00), label: 'Día libre'),
+            _CalendarLegend(
+              color: Color(0xFF8A4F9E),
+              label: 'Cierre / festivo',
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: const [
+            Expanded(child: Center(child: LocalizedText('L'))),
+            Expanded(child: Center(child: LocalizedText('M'))),
+            Expanded(child: Center(child: LocalizedText('X'))),
+            Expanded(child: Center(child: LocalizedText('J'))),
+            Expanded(child: Center(child: LocalizedText('V'))),
+            Expanded(child: Center(child: LocalizedText('S'))),
+            Expanded(child: Center(child: LocalizedText('D'))),
+          ],
+        ),
+        const SizedBox(height: 4),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 42,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 7,
+            crossAxisSpacing: 4,
+            mainAxisSpacing: 4,
+            childAspectRatio: 1.05,
+          ),
+          itemBuilder: (context, index) {
+            final date = gridStart.add(Duration(days: index));
+            final key = _calendarDateString(date);
+            final events = eventsByDate[key] ?? const [];
+            final inMonth = date.month == _calendarMonth.month;
+            final scheduled = events
+                .where(
+                  (event) =>
+                      event['type'] == 'scheduled' ||
+                      event['type'] == 'special',
+                )
+                .length;
+            final worked = events
+                .where((event) => event['type'] == 'actual')
+                .length;
+            final daysOff = events
+                .where((event) => event['type'] == 'day_off')
+                .length;
+            return InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _showScheduleDay(date, events),
+              child: Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: inMonth ? Colors.white : const Color(0xFFF0F2F1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color:
+                        date.year == DateTime.now().year &&
+                            date.month == DateTime.now().month &&
+                            date.day == DateTime.now().day
+                        ? const Color(0xFF176B58)
+                        : const Color(0xFFE3EBE7),
+                    width:
+                        date.day == DateTime.now().day &&
+                            date.month == DateTime.now().month &&
+                            date.year == DateTime.now().year
+                        ? 1.5
+                        : 1,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${date.day}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: inMonth
+                            ? const Color(0xFF193A33)
+                            : const Color(0xFF9AA7A2),
+                      ),
+                    ),
+                    const Spacer(),
+                    if (scheduled > 0)
+                      _CalendarCount(
+                        count: scheduled,
+                        color: const Color(0xFF176B58),
+                      ),
+                    if (worked > 0)
+                      _CalendarCount(
+                        count: worked,
+                        color: const Color(0xFF356CA5),
+                      ),
+                    if (daysOff > 0)
+                      _CalendarCount(
+                        count: daysOff,
+                        color: const Color(0xFFB36B00),
+                      ),
+                    if (events.any(
+                      (event) =>
+                          event['type'] == 'closure' ||
+                          event['type'] == 'holiday',
+                    ))
+                      const Icon(
+                        Icons.event_busy_outlined,
+                        size: 13,
+                        color: Color(0xFF8A4F9E),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+        const LocalizedText(
+          'Selecciona un día para consultar o modificar su programación.',
+          style: TextStyle(color: Color(0xFF687A73)),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showScheduleDay(
+    DateTime date,
+    List<Map<String, dynamic>> events,
+  ) async {
+    final locale = Localizations.localeOf(context);
+    final actualEvents = events
+        .where((event) => event['type'] == 'actual')
+        .toList();
+    final plannedEvents = events
+        .where(
+          (event) => event['type'] == 'scheduled' || event['type'] == 'special',
+        )
+        .toList();
+    final workedHours = actualEvents.fold<double>(
+      0,
+      (total, event) => total + ((event['hours'] as num?)?.toDouble() ?? 0),
+    );
+    final payableHoursComplete = actualEvents.every(
+      (event) => event['payable_hours'] is num,
+    );
+    final payableHours = payableHoursComplete
+        ? actualEvents.fold<double>(
+            0,
+            (total, event) =>
+                total + (event['payable_hours'] as num).toDouble(),
+          )
+        : null;
+    final grossEstimateComplete = actualEvents.every(
+      (event) => event['gross_estimate_amount'] is num,
+    );
+    final grossEstimate = grossEstimateComplete
+        ? actualEvents.fold<double>(
+            0,
+            (total, event) =>
+                total + (event['gross_estimate_amount'] as num).toDouble(),
+          )
+        : null;
+    final grossEstimateNeedsReview = actualEvents.any(
+      (event) => event['gross_estimate_status'] == 'requires_review',
+    );
+    final plannedHours = plannedEvents.fold<double>(
+      0,
+      (total, event) => total + ((event['hours'] as num?)?.toDouble() ?? 0),
+    );
+    final workedEmployeeCount = actualEvents
+        .map((event) => event['employee_id'])
+        .whereType<int>()
+        .toSet()
+        .length;
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(MaterialLocalizations.of(context).formatFullDate(date)),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (actualEvents.isNotEmpty || plannedEvents.isNotEmpty)
+                  Card(
+                    color: const Color(0xFFF4F7F5),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 8,
+                        children: [
+                          if (actualEvents.isNotEmpty &&
+                              _isAdmin &&
+                              _locationValidationPolicy['daily_gross_estimates_available'] ==
+                                  true)
+                            Text(
+                              '${translateUiText('Personas que trabajaron', locale)}: $workedEmployeeCount · '
+                              '${translateUiText('Horas transcurridas', locale)}: ${workedHours.toStringAsFixed(2)}'
+                              '${payableHours == null ? '' : ' · ${translateUiText('Horas pagables', locale)}: ${payableHours.toStringAsFixed(2)}'}',
+                            ),
+                          if (actualEvents.isNotEmpty)
+                            Text(
+                              grossEstimate == null
+                                  ? '${translateUiText('Gross estimate', locale)}: ${translateUiText('Needs review', locale)}'
+                                  : '${translateUiText('Gross estimate', locale)}${grossEstimateNeedsReview ? ' · ${translateUiText('Needs review', locale)}' : ''}: \$${grossEstimate.toStringAsFixed(2)} CAD',
+                            ),
+                          if (plannedEvents.isNotEmpty)
+                            Text(
+                              '${translateUiText('Horas programadas', locale)}: ${plannedHours.toStringAsFixed(2)}',
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (events.isEmpty)
+                  const _EmptyState(
+                    icon: Icons.event_note_outlined,
+                    title: 'Sin eventos',
+                    message:
+                        'No hay horarios ni fichajes registrados para esta fecha.',
+                  )
+                else
+                  for (final event in events) _calendarEventTile(event, locale),
+                const Divider(height: 24),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          Navigator.pop(context, {'action': 'shift'}),
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: const LocalizedText('Asignar turno'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          Navigator.pop(context, {'action': 'day_off'}),
+                      icon: const Icon(Icons.event_busy_outlined),
+                      label: const LocalizedText('Asignar día libre'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          Navigator.pop(context, {'action': 'closure'}),
+                      icon: const Icon(Icons.store_mall_directory_outlined),
+                      label: const LocalizedText('Cerrar empresa o sucursal'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: LocalizedText(translateUiText('Cerrar', locale)),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    final action = result['action'];
+    if (action == 'shift' || action == 'day_off' || action == 'closure') {
+      await _openCalendarAction(action as String, date);
+      return;
+    }
+    final id = result['id'] as int?;
+    if (id == null) return;
+    try {
+      switch (action) {
+        case 'cancel_day_off':
+          await widget.api.cancelCalendarDayOff(id);
+          break;
+        case 'cancel_closure':
+          await widget.api.cancelScheduleClosure(id);
+          break;
+        case 'cancel_special':
+          await widget.api.cancelEmployeeSpecialShift(
+            result['employee_id'] as int,
+            id,
+          );
+          break;
+      }
+      _showMessage('Calendario actualizado.');
+      await _loadScheduleCalendar();
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  Widget _calendarEventTile(Map<String, dynamic> event, Locale locale) {
+    final type = event['type'] as String? ?? '';
+    final eventName = switch (type) {
+      'scheduled' => 'Programado',
+      'special' => 'Turno especial',
+      'actual' => 'Trabajado',
+      'day_off' => 'Día libre',
+      'closure' => 'Cierre',
+      'holiday' => 'Festivo',
+      'leave' => 'Ausencia',
+      _ => type,
+    };
+    final name =
+        event['employee_name'] as String? ??
+        event['name'] as String? ??
+        event['location_name'] as String? ??
+        (event['location_id'] == null
+            ? translateUiText('Todas las sucursales', locale)
+            : '');
+    final start = event['start_time'] as String?;
+    final end = event['end_time'] as String?;
+    final hours = (event['hours'] as num?)?.toDouble();
+    final payableHours = (event['payable_hours'] as num?)?.toDouble();
+    final grossEstimate = (event['gross_estimate_amount'] as num?)?.toDouble();
+    final effectiveHourlyRate = (event['effective_hourly_rate'] as num?)
+        ?.toDouble();
+    final unpaidBreakMinutes =
+        (event['unpaid_break_minutes'] as num?)?.toDouble() ?? 0;
+    final unclassifiedBreakCount =
+        (event['unclassified_break_count'] as num?)?.toInt() ?? 0;
+    final breaks = (event['breaks'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final subtitle = <String>[
+      if (event['location_name'] is String) event['location_name'] as String,
+      if (start != null) '$start${end == null ? '' : '–$end'}',
+      if (hours != null)
+        type == 'actual'
+            ? '${translateUiText('Horas transcurridas', locale)}: ${hours.toStringAsFixed(2)} h'
+            : '${hours.toStringAsFixed(2)} h',
+      if (payableHours != null)
+        '${translateUiText('Horas pagables', locale)} ${payableHours.toStringAsFixed(2)}',
+      if (effectiveHourlyRate != null)
+        '${translateUiText('Gross rate', locale)}: \$${effectiveHourlyRate.toStringAsFixed(2)} CAD/h',
+      if (grossEstimate != null)
+        '${translateUiText('Gross estimate', locale)}: \$${grossEstimate.toStringAsFixed(2)} CAD',
+      if (event['gross_estimate_status'] == 'requires_review')
+        translateUiText('Needs review', locale),
+      if (event['gross_estimate_reason'] is String)
+        translateUiText(event['gross_estimate_reason'] as String, locale),
+      if (event['gross_estimate_note'] is String)
+        translateUiText(event['gross_estimate_note'] as String, locale),
+      if (unpaidBreakMinutes > 0)
+        '${translateUiText('Unpaid breaks', locale)}: ${unpaidBreakMinutes.toStringAsFixed(0)} min',
+      if (unclassifiedBreakCount > 0)
+        '${translateUiText('Unclassified breaks', locale)}: $unclassifiedBreakCount',
+      if (breaks.isNotEmpty)
+        '${breaks.length} ${translateUiText('Breaks', locale)}',
+      if (event['break_tracking_complete'] == false)
+        translateUiText('Break records incomplete', locale),
+      if (event['reason'] is String) event['reason'] as String,
+      if (event['status'] == 'in_progress') 'En curso',
+    ].join(' · ');
+    final removable =
+        type == 'day_off' || type == 'closure' || type == 'special';
+    final action = switch (type) {
+      'day_off' => 'cancel_day_off',
+      'closure' => 'cancel_closure',
+      'special' => 'cancel_special',
+      _ => null,
+    };
+    return ListTile(
+      dense: true,
+      leading: Icon(switch (type) {
+        'actual' => Icons.access_time,
+        'day_off' => Icons.event_busy_outlined,
+        'closure' || 'holiday' => Icons.event,
+        'leave' => Icons.beach_access_outlined,
+        _ => Icons.schedule,
+      }),
+      title: Text(
+        '$name · ${translateUiText(eventName, locale)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: subtitle.isEmpty ? null : Text(subtitle),
+      trailing: removable && action != null
+          ? IconButton(
+              tooltip: translateUiText('Quitar excepción', locale),
+              onPressed: () => Navigator.pop(context, {
+                'action': action,
+                'id': event['id'],
+                'employee_id': event['employee_id'],
+              }),
+              icon: const Icon(Icons.undo_outlined),
+            )
+          : type == 'actual'
+          ? IconButton(
+              tooltip: translateUiText('Review breaks', locale),
+              onPressed: () => _reviewShiftBreaks(event),
+              icon: const Icon(Icons.free_breakfast_outlined),
+            )
+          : null,
+    );
+  }
+
+  Future<void> _reviewShiftBreaks(Map<String, dynamic> event) async {
+    final shiftId = event['id'] as int;
+    Map<String, dynamic> review;
+    try {
+      review = await widget.api.shiftBreaks(shiftId);
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+      return;
+    }
+    if (!mounted) return;
+    final breaks = (review['breaks'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => _ShiftBreakReviewDialog(
+        employeeName: event['employee_name'] as String? ?? '',
+        locationName: event['location_name'] as String? ?? '',
+        breaks: breaks,
+        trackingComplete: review['break_tracking_complete'] == true,
+        shiftOpen: event['status'] == 'in_progress',
+        canModify: _isAdmin,
+        locale: widget.locale,
+      ),
+    );
+    if (result == null || !mounted) return;
+    try {
+      final action = result['action'];
+      if (action == 'tracking') {
+        await widget.api.updateShiftBreakTracking(
+          shiftId: shiftId,
+          complete: result['complete'] as bool,
+          reason: result['reason'] as String,
+        );
+      } else if (action == 'add' || action == 'edit') {
+        final draft = await showDialog<Map<String, dynamic>>(
+          context: context,
+          builder: (context) => _ShiftBreakEditDialog(
+            locale: widget.locale,
+            timezone: event['timezone'] as String? ?? 'UTC',
+            date: event['date'] as String,
+            breakData: result['break'] as Map<String, dynamic>?,
+          ),
+        );
+        if (draft == null) return;
+        if (action == 'add') {
+          await widget.api.createShiftBreak(
+            shiftId: shiftId,
+            startedAt: draft['started_at'] as String,
+            endedAt: draft['ended_at'] as String,
+            paymentClassification: draft['payment_classification'] as String,
+            reason: draft['reason'] as String,
+          );
+        } else {
+          await widget.api.updateShiftBreak(
+            shiftId: shiftId,
+            breakId: (result['break'] as Map<String, dynamic>)['id'] as int,
+            startedAt: draft['started_at'] as String,
+            endedAt: draft['ended_at'] as String,
+            paymentClassification: draft['payment_classification'] as String,
+            reason: draft['reason'] as String,
+          );
+        }
+      }
+      _showMessage('Calendario actualizado.');
+      await _loadScheduleCalendar();
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _openCalendarAction(String action, DateTime date) async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => _CalendarActionDialog(
+        action: action,
+        date: date,
+        employees: _employees
+            .where((employee) => employee['is_active'] == true)
+            .toList(),
+        locations: _activeLocations,
+        isAdmin: _isAdmin,
+        locale: widget.locale,
+      ),
+    );
+    if (result == null) return;
+    try {
+      switch (action) {
+        case 'shift':
+          final count = await widget.api.createCalendarSpecialShifts(
+            employeeIds: result['employee_ids'] as List<int>,
+            shift: result,
+          );
+          if (count > 0) _showMessage('Calendario actualizado.');
+          break;
+        case 'day_off':
+          final count = await widget.api.createCalendarDayOffs(
+            employeeIds: result['employee_ids'] as List<int>,
+            shiftDate: result['shift_date'] as String,
+            reason: result['reason'] as String,
+            locationId: result['location_id'] as int?,
+          );
+          if (count > 0) _showMessage('Calendario actualizado.');
+          break;
+        case 'closure':
+          await widget.api.createScheduleClosure(
+            startDate: result['start_date'] as String,
+            endDate: result['end_date'] as String,
+            reason: result['reason'] as String,
+            locationId: result['location_id'] as int?,
+          );
+          _showMessage('Calendario actualizado.');
+          break;
+      }
+      await _loadScheduleCalendar();
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
 
   Widget _buildShiftsPage() {
     final shiftsByEmployee = <String, List<Map<String, dynamic>>>{};
@@ -1373,6 +2191,20 @@ class _AdminScreenState extends State<AdminScreen> {
         ? translateUiText('En curso', Localizations.localeOf(context))
         : _compactShiftTime(clockOutValue, includeDate: crossesDate);
     final location = shift['location_name'] as String? ?? '';
+    final validation =
+        shift['clock_in_validation_method'] == 'assigned_location'
+        ? translateUiText(
+            'Sucursal seleccionada sin GPS',
+            Localizations.localeOf(context),
+          )
+        : translateUiText(
+            'Ubicación validada por GPS',
+            Localizations.localeOf(context),
+          );
+    final subtitle = [
+      location,
+      validation,
+    ].where((value) => value.isNotEmpty).join(' · ');
 
     return ListTile(
       dense: true,
@@ -1384,14 +2216,12 @@ class _AdminScreenState extends State<AdminScreen> {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
-      subtitle: location.isEmpty
-          ? null
-          : LocalizedText(
-              location,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF687A73)),
-            ),
+      subtitle: LocalizedText(
+        subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 12, color: Color(0xFF687A73)),
+      ),
       trailing: PopupMenuButton<String>(
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
@@ -1743,18 +2573,20 @@ class _SummaryCard extends StatelessWidget {
             children: [
               Icon(icon, color: const Color(0xFF176B58)),
               const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  LocalizedText(
-                    value,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  LocalizedText(
-                    label,
-                    style: const TextStyle(color: Color(0xFF687A73)),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LocalizedText(
+                      value,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    LocalizedText(
+                      label,
+                      style: const TextStyle(color: Color(0xFF687A73)),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -3235,10 +4067,869 @@ class _EmployeeLocationsEditorState extends State<_EmployeeLocationsEditor> {
   }
 }
 
+class _CalendarLegend extends StatelessWidget {
+  const _CalendarLegend({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        LocalizedText(label, style: const TextStyle(fontSize: 12)),
+      ],
+    );
+  }
+}
+
+class _CalendarCount extends StatelessWidget {
+  const _CalendarCount({required this.count, required this.color});
+
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 3),
+          Text(
+            '$count',
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarActionDialog extends StatefulWidget {
+  const _CalendarActionDialog({
+    required this.action,
+    required this.date,
+    required this.employees,
+    required this.locations,
+    required this.isAdmin,
+    required this.locale,
+  });
+
+  final String action;
+  final DateTime date;
+  final List<Map<String, dynamic>> employees;
+  final List<Map<String, dynamic>> locations;
+  final bool isAdmin;
+  final Locale locale;
+
+  @override
+  State<_CalendarActionDialog> createState() => _CalendarActionDialogState();
+}
+
+class _CalendarActionDialogState extends State<_CalendarActionDialog> {
+  static const _allLocations = 'all';
+
+  late final _reason = TextEditingController();
+  late final _startDate = TextEditingController(text: _dateString(widget.date));
+  late final _endDate = TextEditingController(text: _dateString(widget.date));
+  late final _startTime = TextEditingController(text: '09:00');
+  late final _endTime = TextEditingController(text: '17:00');
+  late final _breakMinutes = TextEditingController(text: '0');
+  late String _locationChoice = _initialLocationChoice();
+  final Set<int> _selectedEmployeeIds = {};
+  String? _error;
+
+  String _dateString(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  String _initialLocationChoice() {
+    if (widget.isAdmin && widget.action != 'shift') return _allLocations;
+    return widget.locations.isEmpty
+        ? _allLocations
+        : '${widget.locations.first['id']}';
+  }
+
+  String _t(String value) => translateUiText(value, widget.locale);
+
+  int? get _locationId =>
+      _locationChoice == _allLocations ? null : int.tryParse(_locationChoice);
+
+  List<Map<String, dynamic>> get _eligibleEmployees {
+    final locationId = _locationId;
+    if (locationId == null) return widget.employees;
+    return widget.employees.where((employee) {
+      final locations = (employee['locations'] as List? ?? const [])
+          .whereType<Map>();
+      return locations.any((location) => location['id'] == locationId);
+    }).toList();
+  }
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    _startDate.dispose();
+    _endDate.dispose();
+    _startTime.dispose();
+    _endTime.dispose();
+    _breakMinutes.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final isClosure = widget.action == 'closure';
+    final isDayOff = widget.action == 'day_off';
+    final reason = _reason.text.trim();
+    if (!isClosure && _selectedEmployeeIds.isEmpty) {
+      setState(() => _error = _t('Select at least one employee.'));
+      return;
+    }
+    if (_selectedEmployeeIds.length > 500) {
+      setState(() => _error = _t('Select no more than 500 employees at once.'));
+      return;
+    }
+    if ((isClosure || isDayOff) && reason.isEmpty) {
+      setState(() => _error = _t('Enter a reason for this calendar change.'));
+      return;
+    }
+    if (isClosure &&
+        (_startDate.text.trim().isEmpty ||
+            _endDate.text.trim().isEmpty ||
+            _endDate.text.trim().compareTo(_startDate.text.trim()) < 0)) {
+      setState(() => _error = _t('Enter a valid closure date range.'));
+      return;
+    }
+    if (widget.action == 'shift') {
+      final start = _timeMinutes(_startTime.text);
+      final end = _timeMinutes(_endTime.text);
+      final breakValue = int.tryParse(_breakMinutes.text.trim());
+      if (start == null ||
+          end == null ||
+          end <= start ||
+          breakValue == null ||
+          breakValue < 0 ||
+          breakValue >= end - start) {
+        setState(
+          () => _error = _t('Enter valid shift times and break duration.'),
+        );
+        return;
+      }
+    }
+    final employeeIds = _selectedEmployeeIds.toList()..sort();
+    if (isClosure) {
+      Navigator.pop(context, {
+        'start_date': _startDate.text.trim(),
+        'end_date': _endDate.text.trim(),
+        'reason': reason,
+        'location_id': _locationId,
+      });
+    } else if (isDayOff) {
+      Navigator.pop(context, {
+        'employee_ids': employeeIds,
+        'shift_date': _dateString(widget.date),
+        'reason': reason,
+        'location_id': _locationId,
+      });
+    } else {
+      Navigator.pop(context, {
+        'employee_ids': employeeIds,
+        'shift_date': _dateString(widget.date),
+        'location_id': _locationId,
+        'start_time': _startTime.text.trim(),
+        'end_time': _endTime.text.trim(),
+        'unpaid_break_minutes': int.parse(_breakMinutes.text.trim()),
+        'note': reason.isEmpty ? null : reason,
+      });
+    }
+  }
+
+  int? _timeMinutes(String value) {
+    final match = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(value.trim());
+    if (match == null) return null;
+    final hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+    if (hour > 23 || minute > 59) return null;
+    return hour * 60 + minute;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isClosure = widget.action == 'closure';
+    final isDayOff = widget.action == 'day_off';
+    final title = switch (widget.action) {
+      'shift' => 'Asignar turno',
+      'day_off' => 'Asignar día libre',
+      _ => 'Cerrar empresa o sucursal',
+    };
+    final eligibleEmployees = _eligibleEmployees;
+    return AlertDialog(
+      title: Text(_t(title)),
+      content: SizedBox(
+        width: 540,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (isClosure) ...[
+                _DatePickerField(
+                  controller: _startDate,
+                  label: 'Fecha inicial',
+                ),
+                const SizedBox(height: 10),
+                _DatePickerField(controller: _endDate, label: 'Fecha final'),
+              ] else
+                Text(
+                  '${_t('Date')}: ${_dateString(widget.date)}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              const SizedBox(height: 12),
+              if (widget.locations.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  initialValue: _locationChoice,
+                  decoration: InputDecoration(
+                    labelText: _t(
+                      widget.action == 'shift'
+                          ? 'Work location'
+                          : 'Apply to location',
+                    ),
+                    border: const OutlineInputBorder(),
+                  ),
+                  items: [
+                    if (widget.isAdmin && widget.action != 'shift')
+                      DropdownMenuItem(
+                        value: _allLocations,
+                        child: Text(_t('All locations')),
+                      ),
+                    ...widget.locations.map(
+                      (location) => DropdownMenuItem(
+                        value: '${location['id']}',
+                        child: Text(location['name'] as String? ?? ''),
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() {
+                      _locationChoice = value;
+                      final eligibleIds = _eligibleEmployees
+                          .map((employee) => employee['id'] as int)
+                          .toSet();
+                      _selectedEmployeeIds.removeWhere(
+                        (id) => !eligibleIds.contains(id),
+                      );
+                    });
+                  },
+                ),
+              if (!isClosure) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${_t('Employees')} (${_selectedEmployeeIds.length})',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: eligibleEmployees.isEmpty
+                          ? null
+                          : () => setState(() {
+                              _selectedEmployeeIds
+                                ..clear()
+                                ..addAll(
+                                  eligibleEmployees.map(
+                                    (employee) => employee['id'] as int,
+                                  ),
+                                );
+                            }),
+                      child: Text(_t('Select all')),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(_selectedEmployeeIds.clear),
+                      child: Text(_t('Clear')),
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  height: 190,
+                  child: eligibleEmployees.isEmpty
+                      ? Center(
+                          child: Text(_t('No employees are assigned here.')),
+                        )
+                      : ListView(
+                          children: [
+                            for (final employee in eligibleEmployees)
+                              CheckboxListTile(
+                                dense: true,
+                                value: _selectedEmployeeIds.contains(
+                                  employee['id'],
+                                ),
+                                title: Text(
+                                  employee['full_name'] as String? ?? '',
+                                ),
+                                onChanged: (selected) {
+                                  final id = employee['id'] as int;
+                                  setState(() {
+                                    if (selected == true) {
+                                      _selectedEmployeeIds.add(id);
+                                    } else {
+                                      _selectedEmployeeIds.remove(id);
+                                    }
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+              if (widget.action == 'shift') ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _startTime,
+                        keyboardType: TextInputType.datetime,
+                        decoration: InputDecoration(
+                          labelText: _t('Start time (HH:mm)'),
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _endTime,
+                        keyboardType: TextInputType.datetime,
+                        decoration: InputDecoration(
+                          labelText: _t('End time (HH:mm)'),
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _breakMinutes,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: _t('Unpaid break (minutes)'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              if (isClosure || isDayOff || widget.action == 'shift') ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _reason,
+                  maxLength: 255,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: _t(
+                      widget.action == 'shift' ? 'Note (optional)' : 'Reason',
+                    ),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(_t('Cancel')),
+        ),
+        FilledButton(
+          onPressed: widget.locations.isEmpty ? null : _save,
+          child: Text(_t('Save')),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShiftBreakReviewDialog extends StatefulWidget {
+  const _ShiftBreakReviewDialog({
+    required this.employeeName,
+    required this.locationName,
+    required this.breaks,
+    required this.trackingComplete,
+    required this.shiftOpen,
+    required this.canModify,
+    required this.locale,
+  });
+
+  final String employeeName;
+  final String locationName;
+  final List<Map<String, dynamic>> breaks;
+  final bool trackingComplete;
+  final bool shiftOpen;
+  final bool canModify;
+  final Locale locale;
+
+  @override
+  State<_ShiftBreakReviewDialog> createState() =>
+      _ShiftBreakReviewDialogState();
+}
+
+class _ShiftBreakReviewDialogState extends State<_ShiftBreakReviewDialog> {
+  final _reason = TextEditingController();
+  late bool _trackingComplete = widget.trackingComplete;
+  String? _error;
+
+  String _t(String value) => translateUiText(value, widget.locale);
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _saveTrackingStatus() {
+    if (_trackingComplete == widget.trackingComplete) {
+      Navigator.pop(context);
+      return;
+    }
+    final reason = _reason.text.trim();
+    if (reason.length < 5) {
+      setState(() => _error = _t('Enter a reason of at least 5 characters.'));
+      return;
+    }
+    Navigator.pop(context, {
+      'action': 'tracking',
+      'complete': _trackingComplete,
+      'reason': reason,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        '${_t('Review breaks')} · ${widget.employeeName}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      content: SizedBox(
+        width: 540,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${widget.locationName} · ${_t('Breaks are unpaid only when explicitly classified as unpaid.')}',
+              ),
+              const SizedBox(height: 10),
+              if (widget.breaks.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(_t('No breaks recorded for this shift.')),
+                )
+              else
+                for (final breakData in widget.breaks)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.free_breakfast_outlined),
+                    title: Text(
+                      '${breakData['started_at_local_edit']} – '
+                      '${breakData['ended_at_local_edit'] ?? _t('En curso')}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${_t(_breakClassificationLabel(breakData['payment_classification'] as String?))}'
+                      '${breakData['classification_note'] is String ? ' · ${breakData['classification_note']}' : ''}',
+                    ),
+                    trailing: IconButton(
+                      tooltip: _t('Edit break'),
+                      onPressed: widget.shiftOpen || !widget.canModify
+                          ? null
+                          : () => Navigator.pop(context, {
+                              'action': 'edit',
+                              'break': breakData,
+                            }),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ),
+              const Divider(),
+              if (widget.canModify) ...[
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_t('Break records complete')),
+                  subtitle: Text(
+                    _t(
+                      'Confirm that every break taken during this shift is recorded.',
+                    ),
+                  ),
+                  value: _trackingComplete,
+                  onChanged: widget.shiftOpen
+                      ? null
+                      : (value) => setState(() => _trackingComplete = value),
+                ),
+                TextField(
+                  controller: _reason,
+                  maxLength: 500,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: _t('Reason for break review'),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: widget.shiftOpen
+                        ? null
+                        : () => Navigator.pop(context, {'action': 'add'}),
+                    icon: const Icon(Icons.add),
+                    label: Text(_t('Add break')),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(_t('Cancel')),
+        ),
+        if (widget.canModify)
+          FilledButton(
+            onPressed: widget.shiftOpen ? null : _saveTrackingStatus,
+            child: Text(_t('Save break review')),
+          ),
+      ],
+    );
+  }
+
+  String _breakClassificationLabel(String? classification) =>
+      switch (classification) {
+        'paid' => 'Paid',
+        'unpaid' => 'Unpaid',
+        _ => 'Unclassified',
+      };
+}
+
+class _ShiftBreakEditDialog extends StatefulWidget {
+  const _ShiftBreakEditDialog({
+    required this.locale,
+    required this.timezone,
+    required this.date,
+    this.breakData,
+  });
+
+  final Locale locale;
+  final String timezone;
+  final String date;
+  final Map<String, dynamic>? breakData;
+
+  @override
+  State<_ShiftBreakEditDialog> createState() => _ShiftBreakEditDialogState();
+}
+
+class _ShiftBreakEditDialogState extends State<_ShiftBreakEditDialog> {
+  late final _startDate = TextEditingController(
+    text: _dateTimePart('started_at_local_edit', dateFallback: widget.date),
+  );
+  late final _startTime = TextEditingController(
+    text: _timePart('started_at_local_edit', fallback: '12:00'),
+  );
+  late final _endDate = TextEditingController(
+    text: _dateTimePart('ended_at_local_edit', dateFallback: widget.date),
+  );
+  late final _endTime = TextEditingController(
+    text: _timePart('ended_at_local_edit', fallback: '12:30'),
+  );
+  late final _reason = TextEditingController();
+  late String _classification =
+      widget.breakData?['payment_classification'] as String? ?? 'unclassified';
+  String? _error;
+
+  String _t(String value) => translateUiText(value, widget.locale);
+
+  String _dateTimePart(String key, {required String dateFallback}) {
+    final value = widget.breakData?[key] as String?;
+    return value == null ? dateFallback : value.split('T').first;
+  }
+
+  String _timePart(String key, {required String fallback}) {
+    final value = widget.breakData?[key] as String?;
+    if (value == null || !value.contains('T')) return fallback;
+    return value.split('T').last.substring(0, 5);
+  }
+
+  @override
+  void dispose() {
+    _startDate.dispose();
+    _startTime.dispose();
+    _endDate.dispose();
+    _endTime.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final reason = _reason.text.trim();
+    final startedAt = '${_startDate.text.trim()}T${_startTime.text.trim()}:00';
+    final endedAt = '${_endDate.text.trim()}T${_endTime.text.trim()}:00';
+    final start = DateTime.tryParse(startedAt);
+    final end = DateTime.tryParse(endedAt);
+    if (start == null ||
+        end == null ||
+        !end.isAfter(start) ||
+        reason.length < 5) {
+      setState(() => _error = _t('Enter valid break times and a reason.'));
+      return;
+    }
+    Navigator.pop(context, {
+      'started_at': startedAt,
+      'ended_at': endedAt,
+      'payment_classification': _classification,
+      'reason': reason,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(_t(widget.breakData == null ? 'Add break' : 'Edit break')),
+      content: SizedBox(
+        width: 500,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _DatePickerField(
+                controller: _startDate,
+                label: 'Break start date',
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _startTime,
+                decoration: InputDecoration(
+                  labelText: _t('Break start time (HH:mm)'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _DatePickerField(controller: _endDate, label: 'Break end date'),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _endTime,
+                decoration: InputDecoration(
+                  labelText: _t('Break end time (HH:mm)'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${_t('Location time zone')}: ${widget.timezone}',
+                style: const TextStyle(color: Color(0xFF687A73)),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _classification,
+                decoration: InputDecoration(
+                  labelText: _t('Payment classification'),
+                  border: const OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'unclassified',
+                    child: LocalizedText('Unclassified'),
+                  ),
+                  DropdownMenuItem(value: 'paid', child: LocalizedText('Paid')),
+                  DropdownMenuItem(
+                    value: 'unpaid',
+                    child: LocalizedText('Unpaid'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _classification = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _reason,
+                maxLength: 500,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: _t('Reason'),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(_t('Cancel')),
+        ),
+        FilledButton(onPressed: _save, child: Text(_t('Save'))),
+      ],
+    );
+  }
+}
+
+class _EmployeeLocationValidationDialog extends StatefulWidget {
+  const _EmployeeLocationValidationDialog({
+    required this.employeeName,
+    required this.locations,
+    required this.locale,
+  });
+
+  final String employeeName;
+  final List<Map<String, dynamic>> locations;
+  final Locale locale;
+
+  @override
+  State<_EmployeeLocationValidationDialog> createState() =>
+      _EmployeeLocationValidationDialogState();
+}
+
+class _EmployeeLocationValidationDialogState
+    extends State<_EmployeeLocationValidationDialog> {
+  late String _selection = _initialSelection();
+
+  String _initialSelection() {
+    final overrides = widget.locations
+        .map((location) => location['override'])
+        .toSet();
+    if (overrides.length != 1) return 'inherit';
+    return switch (overrides.single) {
+      true => 'required',
+      false => 'not_required',
+      _ => 'inherit',
+    };
+  }
+
+  String _t(String value) => translateUiText(value, widget.locale);
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('${_t('Location validation')}: ${widget.employeeName}'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _t('This setting applies to all of this employee’s locations.'),
+              ),
+              const SizedBox(height: 12),
+              for (final location in widget.locations)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.storefront_outlined),
+                  title: Text(location['name'] as String? ?? ''),
+                  subtitle: Text(
+                    '${_t('Effective')}: ${_t(location['effective_required'] == true ? 'Required' : 'Not required')}',
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              const Divider(),
+              RadioGroup<String>(
+                groupValue: _selection,
+                onChanged: (value) {
+                  if (value != null) setState(() => _selection = value);
+                },
+                child: Column(
+                  children: [
+                    for (final option in const [
+                      ('inherit', 'Use location or organization default'),
+                      ('required', 'Require GPS'),
+                      ('not_required', 'Do not require GPS'),
+                    ])
+                      RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(_t(option.$2)),
+                        value: option.$1,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(_t('Cancel')),
+        ),
+        FilledButton(
+          onPressed: widget.locations.isEmpty
+              ? null
+              : () => Navigator.pop(context, _selection),
+          child: Text(_t('Save')),
+        ),
+      ],
+    );
+  }
+}
+
 class _LocationEditor extends StatefulWidget {
-  const _LocationEditor({this.location});
+  const _LocationEditor({
+    this.location,
+    this.locationValidationAvailable = false,
+  });
 
   final Map<String, dynamic>? location;
+  final bool locationValidationAvailable;
 
   @override
   State<_LocationEditor> createState() => _LocationEditorState();
@@ -3267,6 +4958,7 @@ class _LocationEditorState extends State<_LocationEditor> {
   String _jurisdiction = 'ON';
   late String _lastSuggestedTimezone;
   String _quebecEasterHoliday = 'good_friday';
+  String _locationValidationMode = 'inherit';
   String? _error;
 
   @override
@@ -3309,6 +5001,12 @@ class _LocationEditorState extends State<_LocationEditor> {
     );
     _quebecEasterHoliday =
         location['quebec_easter_holiday'] as String? ?? 'good_friday';
+    _locationValidationMode =
+        switch (location['location_verification_required']) {
+          true => 'required',
+          false => 'not_required',
+          _ => 'inherit',
+        };
     _isActive = location['is_active'] as bool? ?? true;
     for (final controller in [
       _address,
@@ -3538,6 +5236,11 @@ class _LocationEditorState extends State<_LocationEditor> {
       'longitude': _longitude,
       'radius_meters': _radiusMeters,
       'max_accuracy_meters': _maxAccuracyMeters,
+      'location_verification_required': switch (_locationValidationMode) {
+        'required' => true,
+        'not_required' => false,
+        _ => null,
+      },
       'timezone': _timezone.text.trim(),
       'jurisdiction': _jurisdiction,
       'quebec_easter_holiday': _quebecEasterHoliday,
@@ -3680,6 +5383,41 @@ class _LocationEditorState extends State<_LocationEditor> {
                   style: const TextStyle(color: Color(0xFF687A73)),
                 ),
               ),
+              if (widget.locationValidationAvailable) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _locationValidationMode,
+                  decoration: const InputDecoration(
+                    label: LocalizedText('Validación GPS para esta sucursal'),
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'inherit',
+                      child: LocalizedText('Usar la política heredada'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'required',
+                      child: LocalizedText('GPS obligatorio'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'not_required',
+                      child: LocalizedText('GPS no requerido'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _locationValidationMode = value);
+                    }
+                  },
+                ),
+              ] else
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: LocalizedText(
+                    'La validación GPS no está incluida en el plan actual.',
+                  ),
+                ),
               const Align(
                 alignment: Alignment.centerLeft,
                 child: LocalizedText(
@@ -4096,6 +5834,900 @@ class _DatePickerField extends StatelessWidget {
           icon: const Icon(Icons.calendar_today_outlined),
         ),
       ),
+    );
+  }
+}
+
+class _PayrollPage extends StatefulWidget {
+  const _PayrollPage({
+    required this.api,
+    required this.locale,
+    required this.reloadKey,
+    required this.available,
+    required this.onMessage,
+  });
+
+  final AdminApi api;
+  final Locale locale;
+  final int reloadKey;
+  final bool available;
+  final ValueChanged<String> onMessage;
+
+  @override
+  State<_PayrollPage> createState() => _PayrollPageState();
+}
+
+class _PayrollPageState extends State<_PayrollPage> {
+  final _anchorDate = TextEditingController();
+  final _payDayOffset = TextEditingController(text: '5');
+  final _scheduleReason = TextEditingController();
+  String _frequency = 'monthly';
+  DateTime _selectedDate = DateTime.now();
+  Map<String, dynamic>? _schedule;
+  Map<String, dynamic>? _navigation;
+  Map<String, dynamic>? _run;
+  List<Map<String, dynamic>> _lines = [];
+  bool _loading = true;
+  bool _working = false;
+  String? _error;
+
+  String _t(String value) => translateUiText(value, widget.locale);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.available) {
+      _loadPayroll();
+    } else {
+      _loading = false;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _PayrollPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.available && widget.available) {
+      _loadPayroll();
+    } else if (widget.reloadKey != oldWidget.reloadKey && widget.available) {
+      _loadPayroll();
+    }
+  }
+
+  @override
+  void dispose() {
+    _anchorDate.dispose();
+    _payDayOffset.dispose();
+    _scheduleReason.dispose();
+    super.dispose();
+  }
+
+  String _dateString(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> _loadPayroll({String? onDate}) async {
+    if (!mounted) return;
+    if (!widget.available) {
+      setState(() {
+        _loading = false;
+        _schedule = null;
+        _navigation = null;
+        _run = null;
+        _lines = [];
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final schedule = await widget.api.payrollSchedule();
+      if (schedule == null) {
+        if (!mounted) return;
+        setState(() {
+          _schedule = null;
+          _navigation = null;
+          _run = null;
+          _lines = [];
+        });
+        return;
+      }
+      final date =
+          DateTime.tryParse(onDate ?? _dateString(_selectedDate)) ??
+          _selectedDate;
+      final navigation = await widget.api.payrollPeriod(_dateString(date));
+      final period = Map<String, dynamic>.from(navigation['period'] as Map);
+      final runs = await widget.api.payrollRuns(
+        from: period['period_start'] as String,
+        to: period['period_end'] as String,
+      );
+      final matchingRuns = runs.where(
+        (run) =>
+            run['period_start'] == period['period_start'] &&
+            run['period_end'] == period['period_end'],
+      );
+      Map<String, dynamic>? details;
+      if (matchingRuns.isNotEmpty && matchingRuns.first['id'] is num) {
+        details = await widget.api.payrollRun(
+          (matchingRuns.first['id'] as num).toInt(),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _selectedDate = date;
+        _schedule = schedule;
+        _frequency = schedule['frequency'] as String? ?? 'monthly';
+        _anchorDate.text = schedule['anchor_date'] as String? ?? '';
+        _payDayOffset.text = '${schedule['pay_day_offset_days'] ?? 5}';
+        _navigation = navigation;
+        _run = details?['run'] is Map
+            ? Map<String, dynamic>.from(details!['run'] as Map)
+            : null;
+        _lines = (details?['lines'] as List? ?? const [])
+            .whereType<Map>()
+            .map((line) => Map<String, dynamic>.from(line))
+            .toList();
+      });
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on TypeError {
+      if (mounted) {
+        setState(
+          () => _error = _t('The server returned invalid payroll data.'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _saveSchedule() async {
+    final offset = int.tryParse(_payDayOffset.text.trim());
+    if (offset == null || offset < 0 || offset > 31) {
+      setState(() => _error = _t('Enter a pay date offset from 0 to 31 days.'));
+      return;
+    }
+    final reason = _scheduleReason.text.trim();
+    if (reason.length < 5 || reason.length > 500) {
+      setState(
+        () =>
+            _error = _t('Provide a schedule change reason (5–500 characters).'),
+      );
+      return;
+    }
+    final anchor = _anchorDate.text.trim();
+    if ((_frequency == 'weekly' || _frequency == 'biweekly') &&
+        DateTime.tryParse(anchor) == null) {
+      setState(() => _error = _t('Choose an anchor date for this pay period.'));
+      return;
+    }
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      await widget.api.savePayrollSchedule({
+        'frequency': _frequency,
+        'anchor_date': _frequency == 'weekly' || _frequency == 'biweekly'
+            ? anchor
+            : null,
+        'pay_day_offset_days': offset,
+        'reason': reason,
+      });
+      if (!mounted) return;
+      _scheduleReason.clear();
+      widget.onMessage(_t('Pay schedule saved.'));
+      await _loadPayroll(onDate: _dateString(_selectedDate));
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _changePeriod(String direction) async {
+    final target = _navigation?[direction];
+    if (target is! Map || target['period_start'] is! String) return;
+    await _loadPayroll(onDate: target['period_start'] as String);
+  }
+
+  Future<void> _createRun() async {
+    final period = _navigation?['period'];
+    if (period is! Map || period['period_start'] is! String) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      final response = await widget.api.createPayrollRun(
+        period['period_start'] as String,
+      );
+      if (!mounted) return;
+      setState(() {
+        _run = Map<String, dynamic>.from(response['run'] as Map);
+        _lines = (response['lines'] as List? ?? const [])
+            .whereType<Map>()
+            .map((line) => Map<String, dynamic>.from(line))
+            .toList();
+      });
+      widget.onMessage(_t('Payroll draft created.'));
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _refreshRun() async {
+    final id = (_run?['id'] as num?)?.toInt();
+    if (id == null) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      final response = await widget.api.refreshPayrollRun(id);
+      if (!mounted) return;
+      setState(() {
+        _run = Map<String, dynamic>.from(response['run'] as Map);
+        _lines = (response['lines'] as List? ?? const [])
+            .whereType<Map>()
+            .map((line) => Map<String, dynamic>.from(line))
+            .toList();
+      });
+      widget.onMessage(_t('Payroll draft refreshed.'));
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _approveRun() async {
+    final id = (_run?['id'] as num?)?.toInt();
+    if (id == null) return;
+    final reviewCount = (_run?['review_required_count'] as num?)?.toInt() ?? 0;
+    final approval = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => _PayrollApprovalDialog(
+        locale: widget.locale,
+        reviewCount: reviewCount,
+      ),
+    );
+    if (approval == null) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      await widget.api.approvePayrollRun(
+        id,
+        acceptReviewFlags: approval['accepted'] == true,
+        reason: approval['reason'] as String?,
+      );
+      if (!mounted) return;
+      widget.onMessage(_t('Payroll run approved.'));
+      await _loadPayroll(onDate: _dateString(_selectedDate));
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _lockRun() async {
+    final id = (_run?['id'] as num?)?.toInt();
+    if (id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_t('Lock payroll run?')),
+        content: Text(
+          _t('Locking freezes this approved snapshot and enables CSV export.'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(_t('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(_t('Lock run')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      await widget.api.lockPayrollRun(id);
+      if (!mounted) return;
+      widget.onMessage(_t('Payroll run locked.'));
+      await _loadPayroll(onDate: _dateString(_selectedDate));
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _exportRun() async {
+    final id = (_run?['id'] as num?)?.toInt();
+    if (id == null) return;
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    try {
+      final csv = await widget.api.exportPayrollRunCsv(id);
+      final period = _navigation?['period'] as Map?;
+      final start = period?['period_start'] as String? ?? 'payroll';
+      final end = period?['period_end'] as String? ?? 'export';
+      downloadPayrollCsv('payroll-$start-$end.csv', csv);
+      widget.onMessage(_t('CSV export downloaded.'));
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on UnsupportedError catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  String _frequencyLabel(String frequency) => switch (frequency) {
+    'weekly' => _t('Weekly'),
+    'biweekly' => _t('Every two weeks'),
+    'semimonthly' => _t('Twice a month (1–15 and 16–end)'),
+    _ => _t('Monthly'),
+  };
+
+  String _runStatusLabel(String status) => switch (status) {
+    'approved' => _t('Approved'),
+    'locked' => _t('Locked'),
+    _ => _t('Draft'),
+  };
+
+  String _amount(dynamic value) =>
+      value is num ? 'CAD ${value.toStringAsFixed(2)}' : _t('Unavailable');
+
+  Widget _buildScheduleCard() {
+    final weekly = _frequency == 'weekly' || _frequency == 'biweekly';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _t('Pay schedule'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _t(
+                'Configure when each payroll period starts and the number of days until payday.',
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _frequency,
+                    decoration: InputDecoration(
+                      labelText: _t('Pay frequency'),
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: [
+                      for (final frequency in [
+                        'weekly',
+                        'biweekly',
+                        'semimonthly',
+                        'monthly',
+                      ])
+                        DropdownMenuItem(
+                          value: frequency,
+                          child: Text(_frequencyLabel(frequency)),
+                        ),
+                    ],
+                    onChanged: _working
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() => _frequency = value);
+                            }
+                          },
+                  ),
+                ),
+                if (weekly)
+                  SizedBox(
+                    width: 210,
+                    child: _DatePickerField(
+                      controller: _anchorDate,
+                      label: 'First period start date',
+                    ),
+                  ),
+                SizedBox(
+                  width: 230,
+                  child: TextField(
+                    controller: _payDayOffset,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      labelText: _t('Days after period end until payday'),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _scheduleReason,
+              maxLength: 500,
+              decoration: InputDecoration(
+                labelText: _t('Reason for schedule change (required)'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                onPressed: _working ? null : _saveSchedule,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(_t('Save pay schedule')),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPeriodCard() {
+    final period = _navigation?['period'] as Map?;
+    if (period == null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Text(_t('Save a pay schedule to create payroll periods.')),
+        ),
+      );
+    }
+    final previous = _navigation?['previous_period'] as Map?;
+    final next = _navigation?['next_period'] as Map?;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: _t('Previous period'),
+              onPressed: _working || previous == null
+                  ? null
+                  : () => _changePeriod('previous_period'),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    '${period['period_start']} – ${period['period_end']}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                  Text(
+                    '${_t('Pay date')}: ${period['pay_date']} · ${_frequencyLabel(period['frequency'] as String? ?? _frequency)}',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: _t('Next period'),
+              onPressed: _working || next == null
+                  ? null
+                  : () => _changePeriod('next_period'),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRunCard() {
+    if (_run == null) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _t('No payroll run for this period.'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: _working ? null : _createRun,
+                icon: const Icon(Icons.playlist_add),
+                label: Text(_t('Create draft')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final status = _run!['status'] as String? ?? 'draft';
+    final reviewCount = (_run!['review_required_count'] as num?)?.toInt() ?? 0;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 10,
+              children: [
+                Text(
+                  _t('Payroll review'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                Chip(
+                  avatar: Icon(
+                    status == 'locked'
+                        ? Icons.lock
+                        : status == 'approved'
+                        ? Icons.verified_outlined
+                        : Icons.edit_note,
+                    size: 18,
+                  ),
+                  label: Text(_runStatusLabel(status)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 24,
+              runSpacing: 8,
+              children: [
+                Text(
+                  '${_t('Estimated gross total')}: ${_amount(_run!['total_gross_estimate'])}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text('${_t('Lines')}: ${_lines.length}'),
+                Text('${_t('Requires review')}: $reviewCount'),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _t(
+                'Gross base estimate only. No overtime, deductions, tax withholding, or net pay is calculated.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _t(
+                'Statutory holiday estimates are shown separately and are excluded from the gross total.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (status == 'draft')
+                  OutlinedButton.icon(
+                    onPressed: _working ? null : _refreshRun,
+                    icon: const Icon(Icons.sync),
+                    label: Text(_t('Refresh draft')),
+                  ),
+                if (status == 'draft')
+                  FilledButton.icon(
+                    onPressed: _working ? null : _approveRun,
+                    icon: const Icon(Icons.fact_check_outlined),
+                    label: Text(_t('Review and approve')),
+                  ),
+                if (status == 'approved')
+                  FilledButton.icon(
+                    onPressed: _working ? null : _lockRun,
+                    icon: const Icon(Icons.lock_outline),
+                    label: Text(_t('Lock run')),
+                  ),
+                if (status == 'locked')
+                  FilledButton.icon(
+                    onPressed: _working ? null : _exportRun,
+                    icon: const Icon(Icons.download_outlined),
+                    label: Text(_t('Download Excel-compatible CSV')),
+                  ),
+              ],
+            ),
+            if (_lines.isEmpty) ...[
+              const SizedBox(height: 18),
+              Text(_t('No attendance lines were found for this period.')),
+            ] else ...[
+              const SizedBox(height: 18),
+              for (final line in _lines) _buildPayrollLine(line),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPayrollLine(Map<String, dynamic> line) {
+    final type = line['line_type'] as String? ?? '';
+    final title = switch (type) {
+      'salary_base' => _t('Salary period amount'),
+      'attendance_detail' => _t('Salary attendance detail'),
+      _ => _t('Hourly shift'),
+    };
+    final status = line['review_status'] as String? ?? 'requires_review';
+    final statusText = switch (status) {
+      'estimated' => _t('Estimated'),
+      'informational' => _t('Informational'),
+      _ => _t('Requires review'),
+    };
+    final snapshot = line['details'] is Map
+        ? Map<String, dynamic>.from(line['details'] as Map)
+        : const <String, dynamic>{};
+    final details = <String>[
+      if (line['work_date'] is String) line['work_date'] as String,
+      if (line['location_name_snapshot'] is String)
+        line['location_name_snapshot'] as String,
+      if (line['start_time_local'] is String ||
+          line['end_time_local'] is String)
+        '${line['start_time_local'] ?? '–'} – ${line['end_time_local'] ?? '–'}',
+      if (line['payable_hours'] is num)
+        '${(line['payable_hours'] as num).toStringAsFixed(2)} ${_t('payable hours')}',
+      if (line['elapsed_hours'] is num)
+        '${(line['elapsed_hours'] as num).toStringAsFixed(2)} ${_t('elapsed hours')}',
+      if (line['gross_rate'] is num && type != 'salary_base')
+        '${_t(line['compensation_type'] == 'annual_salary' ? 'Hourly-equivalent cost' : 'Hourly rate')}: ${_amount(line['gross_rate'])} / h',
+    ];
+    final breakRows = (snapshot['breaks'] as List? ?? const [])
+        .whereType<Map>()
+        .map((breakRecord) {
+          final start = breakRecord['segment_start_time'] as String? ?? '–';
+          final end = breakRecord['segment_end_time'] as String? ?? '–';
+          final classification = switch (breakRecord['payment_classification']
+              as String?) {
+            'paid' => _t('Paid'),
+            'unpaid' => _t('Unpaid'),
+            _ => _t('Unclassified'),
+          };
+          final minutes = breakRecord['minutes'];
+          return '$start–$end · $classification'
+              '${minutes is num ? ' · ${minutes.toStringAsFixed(0)} ${_t('minutes')}' : ''}';
+        })
+        .toList();
+    final holidayPay = snapshot['holiday_work_pay'] is Map
+        ? Map<String, dynamic>.from(snapshot['holiday_work_pay'] as Map)
+        : null;
+    return Card(
+      color: const Color(0xFFF7F9F8),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
+              children: [
+                Text(
+                  '${line['employee_name_snapshot'] ?? _t('Employee')} · $title',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  _amount(line['gross_amount_estimate']),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+            if (details.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(details.join(' · ')),
+              ),
+            const SizedBox(height: 5),
+            Text(
+              statusText,
+              style: TextStyle(
+                color: status == 'requires_review'
+                    ? const Color(0xFF9A3E32)
+                    : const Color(0xFF48665A),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (line['review_reason'] is String &&
+                (line['review_reason'] as String).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(line['review_reason'] as String),
+              ),
+            if (line['unpaid_break_minutes'] is num)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  '${_t('Unpaid breaks')}: ${(line['unpaid_break_minutes'] as num).toStringAsFixed(0)} ${_t('minutes')}',
+                ),
+              ),
+            for (final breakRow in breakRows)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text('${_t('Break')}: $breakRow'),
+              ),
+            if (holidayPay != null) ...[
+              const Divider(height: 18),
+              Text(
+                '${_t('Statutory holiday')}: ${snapshot['holiday_name'] ?? _t('Holiday shift')}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (holidayPay['statutory_holiday_pay_estimate'] is num)
+                Text(
+                  '${_t('Statutory holiday pay estimate')}: ${_amount(holidayPay['statutory_holiday_pay_estimate'])}',
+                ),
+              if (holidayPay['additional_work_premium_estimate'] is num)
+                Text(
+                  '${_t('Additional work premium estimate')}: ${_amount(holidayPay['additional_work_premium_estimate'])}',
+                ),
+              if (holidayPay['total_gross_for_shift_estimate'] is num)
+                Text(
+                  '${_t('Total holiday shift estimate')}: ${_amount(holidayPay['total_gross_for_shift_estimate'])}',
+                ),
+              for (final reason
+                  in (holidayPay['review_reasons'] as List? ?? const [])
+                      .whereType<String>())
+                Text('• $reason'),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 32),
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        if (!widget.available)
+          _InlineNotice(
+            message: _t(
+              'Payroll period approval and export are not included in this plan.',
+            ),
+            isError: false,
+          )
+        else ...[
+          if (_error != null) ...[
+            _InlineNotice(message: _error!, isError: true),
+            const SizedBox(height: 12),
+          ],
+          if (_working) const LinearProgressIndicator(),
+          _buildScheduleCard(),
+          const SizedBox(height: 12),
+          if (_schedule != null) ...[
+            _buildPeriodCard(),
+            const SizedBox(height: 12),
+            _buildRunCard(),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _PayrollApprovalDialog extends StatefulWidget {
+  const _PayrollApprovalDialog({
+    required this.locale,
+    required this.reviewCount,
+  });
+
+  final Locale locale;
+  final int reviewCount;
+
+  @override
+  State<_PayrollApprovalDialog> createState() => _PayrollApprovalDialogState();
+}
+
+class _PayrollApprovalDialogState extends State<_PayrollApprovalDialog> {
+  final _reason = TextEditingController();
+  bool _accepted = false;
+  String? _error;
+
+  String _t(String value) => translateUiText(value, widget.locale);
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _approve() {
+    if (widget.reviewCount > 0 &&
+        (!_accepted || _reason.text.trim().length < 5)) {
+      setState(
+        () => _error = _t(
+          'Acknowledge the review flags and provide a reason (at least 5 characters).',
+        ),
+      );
+      return;
+    }
+    Navigator.pop(context, {
+      'accepted': _accepted,
+      'reason': _reason.text.trim().isEmpty ? null : _reason.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasFlags = widget.reviewCount > 0;
+    return AlertDialog(
+      title: Text(_t('Review and approve payroll')),
+      content: SizedBox(
+        width: 480,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              hasFlags
+                  ? '${_t('This run has')} ${widget.reviewCount} ${_t('items requiring review. Verify them before approval.')}'
+                  : _t('Verify the time and gross estimates before approval.'),
+            ),
+            if (hasFlags)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _accepted,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(_t('I reviewed and acknowledge these flags.')),
+                onChanged: (value) => setState(() => _accepted = value == true),
+              ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _reason,
+              maxLength: 500,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: hasFlags
+                    ? _t('Approval reason (required)')
+                    : _t('Approval note (optional)'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (_error != null)
+              Text(_error!, style: const TextStyle(color: Color(0xFF9A3E32))),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(_t('Cancel')),
+        ),
+        FilledButton(onPressed: _approve, child: Text(_t('Approve run'))),
+      ],
     );
   }
 }

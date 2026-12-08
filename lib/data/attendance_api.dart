@@ -29,7 +29,12 @@ class ClockResult {
     final locationName = json['location_name'];
     final hoursWorked = json['hours_worked'];
     if (action is! String ||
-        (action != 'clocked_in' && action != 'clocked_out') ||
+        !const {
+          'clocked_in',
+          'clocked_out',
+          'break_started',
+          'break_ended',
+        }.contains(action) ||
         employeeName is! String ||
         recordedAt is! String ||
         (locationName != null && locationName is! String) ||
@@ -63,39 +68,73 @@ class AttendanceApi {
   final String baseUrl;
   final http.Client _client;
 
-  Future<ClockResult> clock({
-    required String pin,
-    required DeviceLocation location,
-  }) async {
-    if (baseUrl.trim().isEmpty) {
-      throw const ClockApiException(
-        'The attendance API is not configured for this app.',
-      );
-    }
-
-    final normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
-    final uri = Uri.tryParse(normalizedBaseUrl);
-    if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
-      throw const ClockApiException('The configured API address is invalid.');
-    }
-    if (uri.scheme != 'https' && !const bool.fromEnvironment('ALLOW_HTTP')) {
-      throw const ClockApiException(
-        'The API must use HTTPS. HTTP is allowed only for local development.',
-      );
-    }
-
+  Future<ClockContext> clockContext({required String pin}) async {
     try {
       final response = await ApiRetry.send(
         client: _client,
         method: 'POST',
-        uri: uri.resolve('clock-events'),
+        uri: _endpoint('clock-context'),
         headers: const {'content-type': 'application/json'},
-        body: jsonEncode({
-          'pin': pin,
-          'latitude': location.latitude,
-          'longitude': location.longitude,
-          'accuracy_m': location.accuracyMeters,
-        }),
+        body: jsonEncode({'pin': pin}),
+        timeout: const Duration(seconds: 20),
+      );
+      final payload = jsonDecode(response.body);
+      if (payload is! Map<String, dynamic>) {
+        throw const ClockApiException(
+          'The server returned an invalid response.',
+        );
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final message = payload['message'];
+        throw ClockApiException(
+          message is String ? message : 'Unable to verify the employee code.',
+        );
+      }
+      return ClockContext.fromJson(payload);
+    } on ClockApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ClockApiException('The server took too long to respond.');
+    } on SocketException {
+      throw const ClockApiException(
+        'Could not connect to the server. Check your network and try again.',
+      );
+    } on http.ClientException {
+      throw const ClockApiException(
+        'Could not connect to the server. Check your network and try again.',
+      );
+    } on FormatException {
+      throw const ClockApiException('The server returned an invalid response.');
+    }
+  }
+
+  Future<ClockResult> clock({
+    required String pin,
+    String? action,
+    bool? breaksComplete,
+    DeviceLocation? location,
+    int? locationId,
+  }) async {
+    final body = <String, dynamic>{'pin': pin};
+    if (action != null) body['action'] = action;
+    if (breaksComplete != null) {
+      body['breaks_complete'] = breaksComplete;
+    }
+    if (location != null) {
+      body.addAll({
+        'latitude': location.latitude,
+        'longitude': location.longitude,
+        'accuracy_m': location.accuracyMeters,
+      });
+    }
+    if (locationId != null) body['location_id'] = locationId;
+    try {
+      final response = await ApiRetry.send(
+        client: _client,
+        method: 'POST',
+        uri: _endpoint('clock-events'),
+        headers: const {'content-type': 'application/json'},
+        body: jsonEncode(body),
         timeout: const Duration(seconds: 20),
       );
       if (response.statusCode == 408 || response.statusCode >= 500) {
@@ -127,5 +166,106 @@ class AttendanceApi {
     } on FormatException {
       throw const ClockApiException(_uncertainResultMessage);
     }
+  }
+
+  Uri _endpoint(String endpoint) {
+    if (baseUrl.trim().isEmpty) {
+      throw const ClockApiException(
+        'The attendance API is not configured for this app.',
+      );
+    }
+    final normalizedBaseUrl = baseUrl.endsWith('/') ? baseUrl : '$baseUrl/';
+    final uri = Uri.tryParse(normalizedBaseUrl);
+    if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
+      throw const ClockApiException('The configured API address is invalid.');
+    }
+    if (uri.scheme != 'https' && !const bool.fromEnvironment('ALLOW_HTTP')) {
+      throw const ClockApiException(
+        'The API must use HTTPS. HTTP is allowed only for local development.',
+      );
+    }
+    return uri.resolve(endpoint);
+  }
+}
+
+class ClockLocationOption {
+  const ClockLocationOption({
+    required this.id,
+    required this.name,
+    required this.locationVerificationRequired,
+  });
+
+  final int id;
+  final String name;
+  final bool locationVerificationRequired;
+
+  factory ClockLocationOption.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final name = json['name'];
+    final required = json['location_verification_required'];
+    if (id is! num || name is! String || required is! bool) {
+      throw const ClockApiException(
+        'The server returned invalid location data.',
+      );
+    }
+    return ClockLocationOption(
+      id: id.toInt(),
+      name: name,
+      locationVerificationRequired: required,
+    );
+  }
+}
+
+class ClockContext {
+  const ClockContext({
+    required this.employeeName,
+    required this.locations,
+    this.openShiftLocationId,
+    this.shiftStatus,
+  });
+
+  final String employeeName;
+  final List<ClockLocationOption> locations;
+  final int? openShiftLocationId;
+  final String? shiftStatus;
+
+  factory ClockContext.fromJson(Map<String, dynamic> json) {
+    final employeeName = json['employee_name'];
+    final rawLocations = json['locations'];
+    final openShiftLocationId = json['open_shift_location_id'];
+    final rawShiftStatus = json['shift_status'];
+    if (rawShiftStatus != null &&
+        (rawShiftStatus is! String ||
+            !const {'working', 'on_break'}.contains(rawShiftStatus))) {
+      throw const ClockApiException(
+        'The server returned invalid attendance status.',
+      );
+    }
+    final shiftStatus =
+        rawShiftStatus ?? (openShiftLocationId == null ? null : 'working');
+    if (employeeName is! String ||
+        rawLocations is! List ||
+        (openShiftLocationId != null && openShiftLocationId is! num)) {
+      throw const ClockApiException(
+        'The server returned invalid attendance settings.',
+      );
+    }
+    final locations = <ClockLocationOption>[];
+    for (final rawLocation in rawLocations) {
+      if (rawLocation is! Map) {
+        throw const ClockApiException(
+          'The server returned invalid location data.',
+        );
+      }
+      locations.add(
+        ClockLocationOption.fromJson(Map<String, dynamic>.from(rawLocation)),
+      );
+    }
+    return ClockContext(
+      employeeName: employeeName,
+      locations: List.unmodifiable(locations),
+      openShiftLocationId: (openShiftLocationId as num?)?.toInt(),
+      shiftStatus: shiftStatus as String?,
+    );
   }
 }
