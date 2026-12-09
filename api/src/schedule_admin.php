@@ -5,6 +5,29 @@ declare(strict_types=1);
 function handle_schedule_admin_request(string $path, string $method): ?array
 {
     if (
+        preg_match('#^/admin/shifts/(\d+)/photo$#', $path, $matches) === 1 &&
+        $method === 'GET'
+    ) {
+        $user = authenticated_admin_user();
+        return [
+            'status' => 200,
+            'content_type' => 'image/jpeg',
+            'file_path' => load_admin_shift_photo_path((int) $matches[1], $user),
+        ];
+    }
+
+    if (
+        preg_match('#^/admin/shifts/(\d+)/summary$#', $path, $matches) === 1 &&
+        $method === 'GET'
+    ) {
+        $user = authenticated_admin_user();
+        return [
+            'status' => 200,
+            'body' => admin_shift_summary((int) $matches[1], $user),
+        ];
+    }
+
+    if (
         preg_match(
             '#^/admin/shifts/(\d+)/breaks(?:/(\d+))?$#',
             $path,
@@ -67,6 +90,20 @@ function handle_schedule_admin_request(string $path, string $method): ?array
             return [
                 'status' => 200,
                 'body' => update_organization_location_validation(
+                    read_json_request(),
+                    $user
+                ),
+            ];
+        }
+    }
+
+    if ($path === '/admin/clock-in-photo-policy') {
+        $user = authenticated_admin_user();
+        if ($method === 'PATCH') {
+            require_admin_role($user, 'admin');
+            return [
+                'status' => 200,
+                'body' => update_organization_clock_in_photo_policy(
                     read_json_request(),
                     $user
                 ),
@@ -167,6 +204,308 @@ function require_schedule_calendar_feature(array $user): void
             'The schedule calendar is not available on the current plan.'
         );
     }
+}
+
+function load_admin_shift_photo_path(int $shiftId, array $user): string
+{
+    assert_shift_access($user, $shiftId);
+    if (!organization_has_plan_feature(
+        (int) $user['organization_id'],
+        'clock_in_photos'
+    )) {
+        throw new ApiException(
+            403,
+            'feature_not_available',
+            'Clock-in photo verification is not available on the current plan.'
+        );
+    }
+    $query = database()->prepare(
+        'SELECT id, storage_key
+         FROM shift_clock_in_photos
+         WHERE shift_id = :shift_id
+           AND organization_id = :organization_id
+           AND expires_at_utc > UTC_TIMESTAMP(6)'
+    );
+    $query->execute([
+        'shift_id' => $shiftId,
+        'organization_id' => $user['organization_id'],
+    ]);
+    $photo = $query->fetch();
+    if ($photo === false) {
+        throw new ApiException(404, 'shift_photo_not_found', 'No active clock-in photo exists for this shift.');
+    }
+    $path = clock_in_photo_file_path($photo['storage_key']);
+    if (!is_file($path) || !is_readable($path)) {
+        throw new RuntimeException('The private clock-in photo file is missing or unreadable.');
+    }
+    $audit = database()->prepare(
+        'INSERT INTO shift_clock_in_photo_access_events (
+            organization_id, shift_id, admin_user_id
+         ) VALUES (:organization_id, :shift_id, :admin_user_id)'
+    );
+    $audit->execute([
+        'organization_id' => $user['organization_id'],
+        'shift_id' => $shiftId,
+        'admin_user_id' => $user['id'],
+    ]);
+    return $path;
+}
+
+function admin_shift_summary(int $shiftId, array $user): array
+{
+    $shift = assert_shift_access($user, $shiftId);
+    $canViewGross = $user['role'] === 'admin' &&
+        organization_has_plan_feature(
+            (int) $user['organization_id'],
+            'daily_gross_estimates'
+        );
+    $canViewPhoto = organization_has_plan_feature(
+        (int) $user['organization_id'],
+        'clock_in_photos'
+    );
+    if ($shift['location_id'] === null) {
+        return admin_shift_summary_payload(
+            $shift,
+            [],
+            $canViewGross,
+            'This legacy shift has no assigned location, so paid hours and gross pay cannot be calculated.'
+        );
+    }
+
+    $timezone = new DateTimeZone($shift['location_timezone'] ?? 'UTC');
+    $startUtc = new DateTimeImmutable(
+        $shift['clocked_in_at_utc'],
+        new DateTimeZone('UTC')
+    );
+    $endUtc = $shift['clocked_out_at_utc'] === null
+        ? new DateTimeImmutable('now', new DateTimeZone('UTC'))
+        : new DateTimeImmutable(
+            $shift['clocked_out_at_utc'],
+            new DateTimeZone('UTC')
+        );
+    $rangeStart = $startUtc->setTimezone($timezone)->format('Y-m-d');
+    $rangeEnd = $endUtc->setTimezone($timezone)->format('Y-m-d');
+    $dayCount = (int) (new DateTimeImmutable($rangeStart))->diff(
+        new DateTimeImmutable($rangeEnd)
+    )->format('%a') + 1;
+    if ($dayCount > 366) {
+        return admin_shift_summary_payload(
+            $shift,
+            [],
+            $canViewGross,
+            'This shift spans more than one year. Review its time and break records manually before using pay estimates.'
+        );
+    }
+
+    $events = [];
+    $chunkStart = new DateTimeImmutable($rangeStart);
+    $lastDate = new DateTimeImmutable($rangeEnd);
+    while ($chunkStart <= $lastDate) {
+        $chunkEnd = $chunkStart->modify('+61 days');
+        if ($chunkEnd > $lastDate) {
+            $chunkEnd = $lastDate;
+        }
+        $calendar = admin_schedule_calendar(
+            $user,
+            $chunkStart->format('Y-m-d'),
+            $chunkEnd->format('Y-m-d'),
+            (int) $shift['location_id']
+        );
+        foreach ($calendar['events'] as $event) {
+            if (
+                ($event['type'] ?? null) === 'actual' &&
+                (int) ($event['id'] ?? 0) === $shiftId
+            ) {
+                $events[] = $event;
+            }
+        }
+        $chunkStart = $chunkEnd->modify('+1 day');
+    }
+    $summary = admin_shift_summary_payload($shift, $events, $canViewGross);
+    $photo = null;
+    if ($canViewPhoto) {
+        $photoQuery = database()->prepare(
+            'SELECT captured_at_utc, expires_at_utc
+             FROM shift_clock_in_photos
+             WHERE shift_id = :shift_id
+               AND organization_id = :organization_id
+               AND expires_at_utc > UTC_TIMESTAMP(6)'
+        );
+        $photoQuery->execute([
+            'shift_id' => $shiftId,
+            'organization_id' => $user['organization_id'],
+        ]);
+        $photo = $photoQuery->fetch();
+    }
+    $summary['clock_in_photo_available'] = $photo !== false && $photo !== null;
+    $summary['photo_captured_at_utc'] = $photo === false || $photo === null
+        ? null
+        : (new DateTimeImmutable(
+            $photo['captured_at_utc'],
+            new DateTimeZone('UTC')
+        ))->format('Y-m-d\TH:i:s\Z');
+    $summary['photo_expires_at_utc'] = $photo === false || $photo === null
+        ? null
+        : (new DateTimeImmutable(
+            $photo['expires_at_utc'],
+            new DateTimeZone('UTC')
+        ))->format('Y-m-d\TH:i:s\Z');
+    return $summary;
+}
+
+function admin_shift_summary_payload(
+    array $shift,
+    array $events,
+    bool $canViewGross,
+    ?string $unavailableReason = null
+): array {
+    $start = new DateTimeImmutable(
+        $shift['clocked_in_at_utc'],
+        new DateTimeZone('UTC')
+    );
+    $end = $shift['clocked_out_at_utc'] === null
+        ? new DateTimeImmutable('now', new DateTimeZone('UTC'))
+        : new DateTimeImmutable(
+            $shift['clocked_out_at_utc'],
+            new DateTimeZone('UTC')
+        );
+    $elapsedHours = round(
+        max(0, $end->getTimestamp() - $start->getTimestamp()) / 3600,
+        2
+    );
+    $segments = [];
+    $breaks = [];
+    $reasons = [];
+    $unclassifiedBreakIds = [];
+    $rateValues = [];
+    $compensationTypes = [];
+    $payableHours = 0.0;
+    $unpaidBreakMinutes = 0.0;
+    $unclassifiedBreakCount = 0;
+    $grossAmount = 0.0;
+    $allPayableHoursKnown = $events !== [];
+    $allGrossAmountsKnown = $events !== [] && $canViewGross;
+    $allGrossEstimatesAreFinal = $events !== [];
+
+    foreach ($events as $event) {
+        $segmentPayableHours = $event['payable_hours'] ?? null;
+        if (is_numeric($segmentPayableHours)) {
+            $payableHours += (float) $segmentPayableHours;
+        } else {
+            $allPayableHoursKnown = false;
+        }
+        $segmentUnpaidMinutes = (float) ($event['unpaid_break_minutes'] ?? 0);
+        $unpaidBreakMinutes += $segmentUnpaidMinutes;
+
+        $segmentGrossAmount = $event['gross_estimate_amount'] ?? null;
+        if ($canViewGross && is_numeric($segmentGrossAmount)) {
+            $grossAmount += (float) $segmentGrossAmount;
+        } else {
+            $allGrossAmountsKnown = false;
+        }
+        if (($event['gross_estimate_status'] ?? null) !== 'estimated') {
+            $allGrossEstimatesAreFinal = false;
+        }
+        if (is_string($event['gross_estimate_reason'] ?? null)) {
+            $reasons[] = $event['gross_estimate_reason'];
+        }
+        $segmentBreaks = is_array($event['breaks'] ?? null)
+            ? $event['breaks']
+            : [];
+        foreach ($segmentBreaks as $break) {
+            if (
+                ($break['payment_classification'] ?? null) === 'unclassified' ||
+                ($break['ended_at_utc'] ?? null) === null
+            ) {
+                $unclassifiedBreakIds[(int) ($break['id'] ?? 0)] = true;
+            }
+            $break['work_date'] = $event['date'] ?? null;
+            $breaks[] = $break;
+        }
+        if (is_numeric($event['effective_hourly_rate'] ?? null)) {
+            $rateValues[] = round((float) $event['effective_hourly_rate'], 4);
+        }
+        if (is_string($event['compensation_type'] ?? null)) {
+            $compensationTypes[] = $event['compensation_type'];
+        }
+        $segments[] = [
+            'work_date' => $event['date'] ?? null,
+            'start_time' => $event['start_time'] ?? null,
+            'end_time' => $event['end_time'] ?? null,
+            'elapsed_hours' => (float) ($event['hours'] ?? 0),
+            'payable_hours' => is_numeric($segmentPayableHours)
+                ? (float) $segmentPayableHours
+                : null,
+            'unpaid_break_minutes' => $segmentUnpaidMinutes,
+            'breaks' => $segmentBreaks,
+            'compensation_type' => $event['compensation_type'] ?? null,
+            'effective_hourly_rate' => is_numeric(
+                $event['effective_hourly_rate'] ?? null
+            )
+                ? (float) $event['effective_hourly_rate']
+                : null,
+            'gross_estimate_amount' => is_numeric($segmentGrossAmount)
+                ? (float) $segmentGrossAmount
+                : null,
+            'gross_estimate_status' => $event['gross_estimate_status'] ??
+                'requires_review',
+            'gross_estimate_reason' => $event['gross_estimate_reason'] ?? null,
+            'gross_estimate_note' => $event['gross_estimate_note'] ?? null,
+            'gross_estimate_scope' => $event['gross_estimate_scope'] ?? null,
+            'holiday_name' => $event['holiday_name'] ?? null,
+            'holiday_work_pay' => $event['holiday_work_pay'] ?? null,
+        ];
+    }
+    $unclassifiedBreakCount = count($unclassifiedBreakIds);
+    $uniqueRates = array_values(array_unique($rateValues));
+    $uniqueCompensationTypes = array_values(array_unique($compensationTypes));
+
+    if ($unavailableReason !== null) {
+        $reasons[] = $unavailableReason;
+    } elseif ($events === []) {
+        $reasons[] = 'Detailed attendance data is unavailable for this shift. Verify its location and time records.';
+    }
+    $grossStatus = !$canViewGross
+        ? 'not_available'
+        : ($allGrossAmountsKnown && $allGrossEstimatesAreFinal
+            ? 'estimated'
+            : 'requires_review');
+    if ($canViewGross && !$allGrossAmountsKnown && $reasons === []) {
+        $reasons[] = 'A complete gross estimate is not available for every part of this shift.';
+    }
+
+    return [
+        'shift_id' => (int) $shift['id'],
+        'timezone' => $shift['location_timezone'] ?? 'UTC',
+        'clocked_in_at_utc' => $start->format('Y-m-d\TH:i:s\Z'),
+        'clocked_out_at_utc' => $shift['clocked_out_at_utc'] === null
+            ? null
+            : $end->format('Y-m-d\TH:i:s\Z'),
+        'elapsed_hours' => $elapsedHours,
+        'break_tracking_complete' => (bool) ($shift['break_tracking_complete'] ?? false),
+        'unclassified_break_count' => $unclassifiedBreakCount,
+        'unpaid_break_minutes' => round($unpaidBreakMinutes, 2),
+        'payable_hours' => $allPayableHoursKnown
+            ? round($payableHours, 2)
+            : null,
+        'gross_estimate_amount' => $allGrossAmountsKnown
+            ? round($grossAmount, 2)
+            : null,
+        'gross_estimate_status' => $grossStatus,
+        'effective_hourly_rate' => count($uniqueRates) === 1
+            ? $uniqueRates[0]
+            : null,
+        'rate_varies' => count($uniqueRates) > 1,
+        'compensation_type' => count($uniqueCompensationTypes) === 1
+            ? $uniqueCompensationTypes[0]
+            : null,
+        'gross_estimate_reasons' => array_values(array_unique($reasons)),
+        'clock_in_photo_available' => false,
+        'photo_captured_at_utc' => null,
+        'photo_expires_at_utc' => null,
+        'breaks' => $breaks,
+        'segments' => $segments,
+    ];
 }
 
 function list_admin_shift_breaks(int $shiftId, array $user): array
@@ -587,13 +926,13 @@ function update_admin_shift_break_tracking(
 function location_validation_policy(array $user): array
 {
     $query = database()->prepare(
-        'SELECT location_verification_required
+        'SELECT location_verification_required, clock_in_photo_required
          FROM organizations
          WHERE id = :organization_id'
     );
     $query->execute(['organization_id' => $user['organization_id']]);
-    $required = $query->fetchColumn();
-    if ($required === false) {
+    $organization = $query->fetch();
+    if ($organization === false) {
         throw new ApiException(404, 'organization_not_found', 'The organization was not found.');
     }
 
@@ -614,7 +953,54 @@ function location_validation_policy(array $user): array
             (int) $user['organization_id'],
             'payroll_export'
         ),
-        'organization_required' => (bool) $required,
+        'organization_required' => (bool) $organization['location_verification_required'],
+        'clock_in_photo_available' => organization_has_plan_feature(
+            (int) $user['organization_id'],
+            'clock_in_photos'
+        ),
+        'organization_clock_in_photo_required' =>
+            (bool) $organization['clock_in_photo_required'],
+    ];
+}
+
+function update_organization_clock_in_photo_policy(
+    array $payload,
+    array $user
+): array {
+    $required = $payload['required'] ?? null;
+    if (!is_bool($required)) {
+        throw new ApiException(
+            400,
+            'invalid_photo_policy',
+            'The organization photo policy must be true or false.'
+        );
+    }
+    if (
+        $required &&
+        !organization_has_plan_feature(
+            (int) $user['organization_id'],
+            'clock_in_photos'
+        )
+    ) {
+        throw new ApiException(
+            403,
+            'feature_not_available',
+            'Clock-in photo capture is not available on the current plan.'
+        );
+    }
+    $query = database()->prepare(
+        'UPDATE organizations
+         SET clock_in_photo_required = :required
+         WHERE id = :organization_id'
+    );
+    $query->execute([
+        'required' => $required ? 1 : 0,
+        'organization_id' => $user['organization_id'],
+    ]);
+    $policy = location_validation_policy($user);
+    return [
+        'available' => $policy['clock_in_photo_available'],
+        'organization_required' => $policy['organization_clock_in_photo_required'],
     ];
 }
 

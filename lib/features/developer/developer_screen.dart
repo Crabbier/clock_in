@@ -5,6 +5,9 @@ import '../../data/developer_api.dart';
 import '../admin/admin_screen.dart';
 import '../../l10n/language_picker.dart';
 import '../../l10n/ui_text.dart';
+import '../../theme/app_palette.dart';
+import '../../widgets/app_logo.dart';
+import '../../widgets/app_navigation_rail.dart';
 
 class DeveloperScreen extends StatefulWidget {
   const DeveloperScreen({
@@ -229,9 +232,27 @@ class _DeveloperScreenState extends State<DeveloperScreen> {
         final wide = constraints.maxWidth >= 900;
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: 68,
+            titleSpacing: wide ? 24 : 16,
             title: wide
-                ? Text(_t('Developer console'))
-                : const SizedBox.shrink(),
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _t('Developer console'),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: AppPalette.text,
+                        ),
+                      ),
+                      Text(
+                        _user?['email'] as String? ?? '',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: AppPalette.textMuted),
+                      ),
+                    ],
+                  )
+                : const AppLogo(variant: AppLogoVariant.markNavy, height: 34),
             actions: [
               if (wide)
                 LanguagePicker(
@@ -284,20 +305,20 @@ class _DeveloperScreenState extends State<DeveloperScreen> {
           body: Row(
             children: [
               if (wide)
-                NavigationRail(
+                AppNavigationRail(
+                  extended: constraints.maxWidth >= 1100,
                   selectedIndex: _selectedPage,
                   onDestinationSelected: (index) =>
                       setState(() => _selectedPage = index),
-                  labelType: NavigationRailLabelType.all,
                   destinations: [
-                    NavigationRailDestination(
-                      icon: const Icon(Icons.business_outlined),
-                      selectedIcon: const Icon(Icons.business),
+                    AppNavigationItem(
+                      icon: Icons.business_outlined,
+                      selectedIcon: Icons.business,
                       label: Text(_t('Customers')),
                     ),
-                    NavigationRailDestination(
-                      icon: const Icon(Icons.sell_outlined),
-                      selectedIcon: const Icon(Icons.sell),
+                    AppNavigationItem(
+                      icon: Icons.sell_outlined,
+                      selectedIcon: Icons.sell,
                       label: Text(_t('Plans')),
                     ),
                   ],
@@ -311,20 +332,20 @@ class _DeveloperScreenState extends State<DeveloperScreen> {
           ),
           bottomNavigationBar: wide
               ? null
-              : NavigationBar(
+              : AppBottomNavigationBar(
                   selectedIndex: _selectedPage,
                   onDestinationSelected: (index) =>
                       setState(() => _selectedPage = index),
                   destinations: [
-                    NavigationDestination(
-                      icon: const Icon(Icons.business_outlined),
-                      selectedIcon: const Icon(Icons.business),
-                      label: _t('Customers'),
+                    AppNavigationItem(
+                      icon: Icons.business_outlined,
+                      selectedIcon: Icons.business,
+                      label: Text(_t('Customers')),
                     ),
-                    NavigationDestination(
-                      icon: const Icon(Icons.sell_outlined),
-                      selectedIcon: const Icon(Icons.sell),
-                      label: _t('Plans'),
+                    AppNavigationItem(
+                      icon: Icons.sell_outlined,
+                      selectedIcon: Icons.sell,
+                      label: Text(_t('Plans')),
                     ),
                   ],
                 ),
@@ -339,8 +360,15 @@ class _DeveloperScreenState extends State<DeveloperScreen> {
         final wide = constraints.maxWidth >= 600;
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: 68,
+            titleSpacing: wide ? 24 : 16,
             title: wide
-                ? Text(_t('Developer console'))
+                ? Text(
+                    _t('Developer console'),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleLarge?.copyWith(color: AppPalette.text),
+                  )
                 : const SizedBox.shrink(),
             actions: [
               if (wide)
@@ -361,79 +389,86 @@ class _DeveloperScreenState extends State<DeveloperScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(28),
                     child: AutofillGroup(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (!wide) ...[
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: LanguagePicker(
-                                compact: true,
-                                locale: widget.locale,
-                                onChanged: widget.onLocaleChanged,
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!wide) ...[
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: LanguagePicker(
+                                  compact: true,
+                                  locale: widget.locale,
+                                  onChanged: widget.onLocaleChanged,
+                                ),
                               ),
+                              const SizedBox(height: 8),
+                            ],
+                            const Center(
+                              child: AppLogo(
+                                variant: AppLogoVariant.lockupNavy,
+                                height: 72,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              _t('Internal access only'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.headlineSmall,
                             ),
                             const SizedBox(height: 8),
-                          ],
-                          const Icon(Icons.admin_panel_settings, size: 44),
-                          const SizedBox(height: 16),
-                          Text(
-                            _t('Internal access only'),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _t(
-                              'Sign in with a developer account. Customer accounts cannot access this console.',
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 24),
-                          TextField(
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            autofillHints: const [AutofillHints.username],
-                            decoration: InputDecoration(
-                              labelText: _t('Email address'),
-                              prefixIcon: const Icon(Icons.email_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _passwordController,
-                            obscureText: true,
-                            autofillHints: const [AutofillHints.password],
-                            onSubmitted: (_) => _signIn(),
-                            decoration: InputDecoration(
-                              labelText: _t('Password'),
-                              prefixIcon: const Icon(Icons.lock_outline),
-                            ),
-                          ),
-                          if (_error != null) ...[
-                            const SizedBox(height: 12),
                             Text(
-                              _error!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
+                              _t(
+                                'Sign in with a developer account. Customer accounts cannot access this console.',
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 24),
+                            TextField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.username],
+                              decoration: InputDecoration(
+                                labelText: _t('Email address'),
+                                prefixIcon: const Icon(Icons.email_outlined),
                               ),
                             ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _passwordController,
+                              obscureText: true,
+                              autofillHints: const [AutofillHints.password],
+                              onSubmitted: (_) => _signIn(),
+                              decoration: InputDecoration(
+                                labelText: _t('Password'),
+                                prefixIcon: const Icon(Icons.lock_outline),
+                              ),
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                _error!,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 20),
+                            FilledButton.icon(
+                              onPressed: _isBusy ? null : _signIn,
+                              icon: _isBusy
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.login),
+                              label: Text(_t('Sign in')),
+                            ),
                           ],
-                          const SizedBox(height: 20),
-                          FilledButton.icon(
-                            onPressed: _isBusy ? null : _signIn,
-                            icon: _isBusy
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.login),
-                            label: Text(_t('Sign in')),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -1178,6 +1213,7 @@ class _PlanDialogState extends State<_PlanDialog> {
     'schedule_calendar': 'Admin schedule calendar',
     'daily_gross_estimates': 'Daily gross estimates',
     'payroll_export': 'Payroll period approval and export',
+    'clock_in_photos': 'Clock-in photo verification',
   };
 
   final _formKey = GlobalKey<FormState>();
@@ -1715,16 +1751,16 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (status) {
-      'active' => Colors.green.shade100,
-      'trialing' => Colors.blue.shade100,
-      'past_due' => Colors.orange.shade100,
-      'canceled' => Colors.red.shade100,
-      _ => Colors.grey.shade200,
+    final (backgroundColor, foregroundColor) = switch (status) {
+      'active' => (AppPalette.successSoft, AppPalette.success),
+      'trialing' => (AppPalette.infoSoft, AppPalette.info),
+      'past_due' => (AppPalette.warningSoft, AppPalette.warning),
+      'canceled' => (AppPalette.errorSoft, AppPalette.error),
+      _ => (AppPalette.canvas, AppPalette.textMuted),
     };
     return Chip(
-      label: Text(label),
-      backgroundColor: color,
+      label: Text(label, style: TextStyle(color: foregroundColor)),
+      backgroundColor: backgroundColor,
       visualDensity: VisualDensity.compact,
     );
   }

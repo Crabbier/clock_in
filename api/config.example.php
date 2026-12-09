@@ -19,4 +19,7 @@ return [
         'from_name' => 'Clock In Clock Out',
         'admin_app_url' => 'https://admin.example.com/',
     ],
+    'storage' => [
+        'clock_in_photos_path' => __DIR__ . '/private/clock-in-photos',
+    ],
 ];

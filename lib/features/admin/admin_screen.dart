@@ -8,6 +8,9 @@ import '../../data/admin_api.dart';
 import '../../data/payroll_file_download.dart';
 import '../../location/address_geocoding_service.dart';
 import '../../l10n/language_picker.dart';
+import '../../theme/app_palette.dart';
+import '../../widgets/app_logo.dart';
+import '../../widgets/app_navigation_rail.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({
@@ -39,6 +42,7 @@ class _AdminScreenState extends State<AdminScreen> {
   int? _calendarLocationFilter;
   int _selectedPage = 0;
   int _payrollReloadKey = 0;
+  int _shiftDataRevision = 0;
   int? _shiftLocationFilter;
   String _shiftStatus = 'all';
   String _leaveStatus = 'pending';
@@ -105,6 +109,7 @@ class _AdminScreenState extends State<AdminScreen> {
         _shifts = results[2];
         _leaveRequests = results[3];
         _locationValidationPolicy = results[4] as Map<String, dynamic>;
+        _shiftDataRevision++;
       });
     } on AdminApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -152,6 +157,8 @@ class _AdminScreenState extends State<AdminScreen> {
         location: location,
         locationValidationAvailable:
             _locationValidationPolicy['available'] == true,
+        clockInPhotoAvailable:
+            _locationValidationPolicy['clock_in_photo_available'] == true,
       ),
     );
     if (result == null) return;
@@ -177,6 +184,26 @@ class _AdminScreenState extends State<AdminScreen> {
       if (!mounted) return;
       setState(() => _locationValidationPolicy = policy);
       _showMessage('Política de validación de ubicación actualizada.');
+    } on AdminApiException catch (error) {
+      _showMessage(error.message);
+    }
+  }
+
+  Future<void> _saveOrganizationClockInPhotoPolicy(bool required) async {
+    try {
+      final response = await widget.api.updateClockInPhotoPolicy(
+        isRequired: required,
+      );
+      if (!mounted) return;
+      setState(() {
+        _locationValidationPolicy = {
+          ..._locationValidationPolicy,
+          'clock_in_photo_available': response['available'],
+          'organization_clock_in_photo_required':
+              response['organization_required'],
+        };
+      });
+      _showMessage('Clock-in photo policy updated.');
     } on AdminApiException catch (error) {
       _showMessage(error.message);
     }
@@ -664,7 +691,7 @@ class _AdminScreenState extends State<AdminScreen> {
             const SizedBox(height: 18),
             LocalizedText(
               label,
-              style: const TextStyle(color: Color(0xFF687A73)),
+              style: const TextStyle(color: AppPalette.textMuted),
             ),
             const SizedBox(height: 4),
             SelectableText(
@@ -738,7 +765,7 @@ class _AdminScreenState extends State<AdminScreen> {
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: const BorderSide(color: Color(0xFFE0E9E5)),
+                side: const BorderSide(color: AppPalette.border),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -765,7 +792,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       const SizedBox(height: 8),
                       const LocalizedText(
                         'Inicia sesión con tu cuenta de trabajo.',
-                        style: TextStyle(color: Color(0xFF687A73)),
+                        style: TextStyle(color: AppPalette.textMuted),
                       ),
                       const SizedBox(height: 24),
                       TextField(
@@ -835,7 +862,7 @@ class _AdminScreenState extends State<AdminScreen> {
         child: Row(
           children: [
             if (isWide)
-              NavigationRail(
+              AppNavigationRail(
                 extended: width >= 1100,
                 selectedIndex: _selectedPage,
                 onDestinationSelected: (index) {
@@ -846,40 +873,36 @@ class _AdminScreenState extends State<AdminScreen> {
                     _refresh();
                   }
                 },
-                leading: const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 16, 12, 28),
-                  child: _AdminBrand(compact: true),
-                ),
                 destinations: [
-                  NavigationRailDestination(
-                    icon: Icon(Icons.badge_outlined),
-                    selectedIcon: Icon(Icons.badge),
+                  AppNavigationItem(
+                    icon: Icons.badge_outlined,
+                    selectedIcon: Icons.badge,
                     label: LocalizedText('Empleados'),
                   ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.store_outlined),
-                    selectedIcon: Icon(Icons.store),
+                  AppNavigationItem(
+                    icon: Icons.store_outlined,
+                    selectedIcon: Icons.store,
                     label: LocalizedText('Sucursales'),
                   ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.calendar_month_outlined),
-                    selectedIcon: Icon(Icons.calendar_month),
+                  AppNavigationItem(
+                    icon: Icons.calendar_month_outlined,
+                    selectedIcon: Icons.calendar_month,
                     label: LocalizedText('Calendario'),
                   ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.schedule_outlined),
-                    selectedIcon: Icon(Icons.schedule),
+                  AppNavigationItem(
+                    icon: Icons.schedule_outlined,
+                    selectedIcon: Icons.schedule,
                     label: LocalizedText('Turnos'),
                   ),
-                  NavigationRailDestination(
-                    icon: Icon(Icons.event_available_outlined),
-                    selectedIcon: Icon(Icons.event_available),
+                  AppNavigationItem(
+                    icon: Icons.event_available_outlined,
+                    selectedIcon: Icons.event_available,
                     label: LocalizedText('Ausencias'),
                   ),
                   if (_isAdmin)
-                    const NavigationRailDestination(
-                      icon: Icon(Icons.payments_outlined),
-                      selectedIcon: Icon(Icons.payments),
+                    const AppNavigationItem(
+                      icon: Icons.payments_outlined,
+                      selectedIcon: Icons.payments,
                       label: LocalizedText('Nómina'),
                     ),
                 ],
@@ -887,7 +910,15 @@ class _AdminScreenState extends State<AdminScreen> {
             Expanded(
               child: Column(
                 children: [
-                  _buildTopBar(),
+                  Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        bottom: BorderSide(color: AppPalette.border),
+                      ),
+                    ),
+                    child: _buildTopBar(),
+                  ),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
@@ -909,7 +940,7 @@ class _AdminScreenState extends State<AdminScreen> {
       ),
       bottomNavigationBar: isWide
           ? null
-          : NavigationBar(
+          : AppBottomNavigationBar(
               selectedIndex: _selectedPage,
               onDestinationSelected: (index) {
                 setState(() => _selectedPage = index);
@@ -920,36 +951,36 @@ class _AdminScreenState extends State<AdminScreen> {
                 }
               },
               destinations: [
-                NavigationDestination(
-                  icon: Icon(Icons.badge_outlined),
-                  selectedIcon: Icon(Icons.badge),
-                  label: 'Empleados',
+                AppNavigationItem(
+                  icon: Icons.badge_outlined,
+                  selectedIcon: Icons.badge,
+                  label: LocalizedText('Empleados'),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.store_outlined),
-                  selectedIcon: Icon(Icons.store),
-                  label: 'Sucursales',
+                AppNavigationItem(
+                  icon: Icons.store_outlined,
+                  selectedIcon: Icons.store,
+                  label: LocalizedText('Sucursales'),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.calendar_month_outlined),
-                  selectedIcon: Icon(Icons.calendar_month),
-                  label: 'Calendario',
+                AppNavigationItem(
+                  icon: Icons.calendar_month_outlined,
+                  selectedIcon: Icons.calendar_month,
+                  label: LocalizedText('Calendario'),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.schedule_outlined),
-                  selectedIcon: Icon(Icons.schedule),
-                  label: 'Turnos',
+                AppNavigationItem(
+                  icon: Icons.schedule_outlined,
+                  selectedIcon: Icons.schedule,
+                  label: LocalizedText('Turnos'),
                 ),
-                NavigationDestination(
-                  icon: Icon(Icons.event_available_outlined),
-                  selectedIcon: Icon(Icons.event_available),
-                  label: 'Ausencias',
+                AppNavigationItem(
+                  icon: Icons.event_available_outlined,
+                  selectedIcon: Icons.event_available,
+                  label: LocalizedText('Ausencias'),
                 ),
                 if (_isAdmin)
-                  const NavigationDestination(
-                    icon: Icon(Icons.payments_outlined),
-                    selectedIcon: Icon(Icons.payments),
-                    label: 'Nómina',
+                  const AppNavigationItem(
+                    icon: Icons.payments_outlined,
+                    selectedIcon: Icons.payments,
+                    label: LocalizedText('Nómina'),
                   ),
               ],
             ),
@@ -957,6 +988,7 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Widget _buildTopBar() {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     final title = switch (_selectedPage) {
       0 => 'Empleados',
       1 => 'Sucursales',
@@ -965,29 +997,22 @@ class _AdminScreenState extends State<AdminScreen> {
       5 => 'Nómina',
       _ => 'Ausencias',
     };
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 20, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LocalizedText(
-                  title,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: const Color(0xFF193A33),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                LocalizedText(
-                  '${_user?['email']} · ${translateUiText(_isAdmin ? 'Administrador' : 'Manager', widget.locale)}',
-                  style: const TextStyle(color: Color(0xFF687A73)),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
+    final account = LocalizedText(
+      '${_user?['email']} · ${translateUiText(_isAdmin ? 'Administrador' : 'Manager', widget.locale)}',
+      style: const TextStyle(color: AppPalette.textMuted),
+      overflow: TextOverflow.ellipsis,
+    );
+    final pageTitle = LocalizedText(
+      title,
+      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+        color: AppPalette.text,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!compact)
           IconButton(
             tooltip: translateUiText(
               'Actualizar',
@@ -996,22 +1021,60 @@ class _AdminScreenState extends State<AdminScreen> {
             onPressed: _isLoading ? null : _refreshCurrentPage,
             icon: const Icon(Icons.refresh),
           ),
-          LanguagePicker(
-            locale: widget.locale,
-            onChanged: widget.onLocaleChanged,
-            compact: true,
+        LanguagePicker(
+          locale: widget.locale,
+          onChanged: widget.onLocaleChanged,
+          compact: true,
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: translateUiText(
+            'Cerrar sesión',
+            Localizations.localeOf(context),
           ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: translateUiText(
-              'Cerrar sesión',
-              Localizations.localeOf(context),
-            ),
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
+          onPressed: _signOut,
+          icon: const Icon(Icons.logout),
+        ),
+      ],
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        compact ? 16 : 24,
+        12,
+        compact ? 12 : 20,
+        12,
       ),
+      child: compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const AppLogo(variant: AppLogoVariant.markNavy, height: 30),
+                    const Spacer(),
+                    actions,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                pageTitle,
+                account,
+              ],
+            )
+          : Row(
+              children: [
+                if (MediaQuery.sizeOf(context).width < 820) ...[
+                  const AppLogo(variant: AppLogoVariant.markNavy, height: 32),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [pageTitle, account],
+                  ),
+                ),
+                actions,
+              ],
+            ),
     );
   }
 
@@ -1142,16 +1205,14 @@ class _AdminScreenState extends State<AdminScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         child: ListTile(
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(
-            backgroundColor: active
-                ? const Color(0xFFDCEFE8)
-                : const Color(0xFFE9ECEA),
+            backgroundColor: active ? AppPalette.tealSoft : AppPalette.canvas,
             child: LocalizedText(
               (employee['full_name'] as String? ?? '?')
                   .trim()
@@ -1159,7 +1220,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   .first
                   .toUpperCase(),
               style: const TextStyle(
-                color: Color(0xFF176B58),
+                color: AppPalette.tealDeep,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -1317,6 +1378,8 @@ class _AdminScreenState extends State<AdminScreen> {
         if (_isAdmin) ...[
           const SizedBox(height: 12),
           _organizationLocationValidationCard(),
+          const SizedBox(height: 8),
+          _organizationClockInPhotoCard(),
         ],
         const SizedBox(height: 14),
         if (_locations.isEmpty)
@@ -1349,6 +1412,27 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  Widget _organizationClockInPhotoCard() {
+    final available =
+        _locationValidationPolicy['clock_in_photo_available'] == true;
+    final required =
+        _locationValidationPolicy['organization_clock_in_photo_required'] ==
+        true;
+    return Card(
+      child: SwitchListTile(
+        title: const LocalizedText('Require a photo at clock-in'),
+        subtitle: LocalizedText(
+          available
+              ? 'Default for all locations; individual locations can override. Photos are kept for 30 days.'
+              : 'Clock-in photo verification is not included in the current plan.',
+        ),
+        value: available && required,
+        onChanged: available ? _saveOrganizationClockInPhotoPolicy : null,
+        secondary: const Icon(Icons.camera_alt_outlined),
+      ),
+    );
+  }
+
   Widget _locationCard(Map<String, dynamic> location) {
     final active = location['is_active'] == true;
     final locale = Localizations.localeOf(context);
@@ -1361,7 +1445,7 @@ class _AdminScreenState extends State<AdminScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -1370,7 +1454,10 @@ class _AdminScreenState extends State<AdminScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.storefront_outlined, color: Color(0xFF176B58)),
+                const Icon(
+                  Icons.storefront_outlined,
+                  color: AppPalette.tealDeep,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: LocalizedText(
@@ -1405,8 +1492,33 @@ class _AdminScreenState extends State<AdminScreen> {
               '${translateUiText('Precisión máx.', locale)} '
               '${location['max_accuracy_meters']} m · '
               '${location['timezone']} · $jurisdiction',
-              style: const TextStyle(color: Color(0xFF687A73)),
+              style: const TextStyle(color: AppPalette.textMuted),
             ),
+            if (_locationValidationPolicy['clock_in_photo_available'] ==
+                true) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.photo_camera_outlined,
+                    size: 16,
+                    color: AppPalette.textMuted,
+                  ),
+                  const SizedBox(width: 8),
+                  LocalizedText(
+                    switch (location['clock_in_photo_required']) {
+                      true => 'Photo required at this location',
+                      false => 'Photo disabled at this location',
+                      _ => 'Photo setting inherited from organization',
+                    },
+                    style: const TextStyle(
+                      color: AppPalette.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -1524,7 +1636,7 @@ class _AdminScreenState extends State<AdminScreen> {
           spacing: 10,
           runSpacing: 4,
           children: const [
-            _CalendarLegend(color: Color(0xFF176B58), label: 'Programado'),
+            _CalendarLegend(color: AppPalette.tealDeep, label: 'Programado'),
             _CalendarLegend(color: Color(0xFF356CA5), label: 'Trabajado'),
             _CalendarLegend(color: Color(0xFFB36B00), label: 'Día libre'),
             _CalendarLegend(
@@ -1580,15 +1692,15 @@ class _AdminScreenState extends State<AdminScreen> {
               child: Container(
                 padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(
-                  color: inMonth ? Colors.white : const Color(0xFFF0F2F1),
+                  color: inMonth ? Colors.white : AppPalette.canvas,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
                     color:
                         date.year == DateTime.now().year &&
                             date.month == DateTime.now().month &&
                             date.day == DateTime.now().day
-                        ? const Color(0xFF176B58)
-                        : const Color(0xFFE3EBE7),
+                        ? AppPalette.tealDeep
+                        : AppPalette.border,
                     width:
                         date.day == DateTime.now().day &&
                             date.month == DateTime.now().month &&
@@ -1605,7 +1717,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         color: inMonth
-                            ? const Color(0xFF193A33)
+                            ? AppPalette.text
                             : const Color(0xFF9AA7A2),
                       ),
                     ),
@@ -1613,7 +1725,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     if (scheduled > 0)
                       _CalendarCount(
                         count: scheduled,
-                        color: const Color(0xFF176B58),
+                        color: AppPalette.tealDeep,
                       ),
                     if (worked > 0)
                       _CalendarCount(
@@ -1644,7 +1756,7 @@ class _AdminScreenState extends State<AdminScreen> {
         const SizedBox(height: 10),
         const LocalizedText(
           'Selecciona un día para consultar o modificar su programación.',
-          style: TextStyle(color: Color(0xFF687A73)),
+          style: TextStyle(color: AppPalette.textMuted),
         ),
       ],
     );
@@ -1712,7 +1824,7 @@ class _AdminScreenState extends State<AdminScreen> {
               children: [
                 if (actualEvents.isNotEmpty || plannedEvents.isNotEmpty)
                   Card(
-                    color: const Color(0xFFF4F7F5),
+                    color: AppPalette.canvas,
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Wrap(
@@ -2054,6 +2166,14 @@ class _AdminScreenState extends State<AdminScreen> {
       final key = employeeId == null ? 'name:$employeeName' : 'id:$employeeId';
       shiftsByEmployee.putIfAbsent(key, () => []).add(shift);
     }
+    final openShifts = _shifts
+        .where((shift) => shift['clocked_out_at_utc'] == null)
+        .length;
+    final elapsedHours = _shifts.fold<double>(
+      0,
+      (total, shift) =>
+          total + ((shift['hours_worked'] as num?)?.toDouble() ?? 0),
+    );
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -2069,6 +2189,38 @@ class _AdminScreenState extends State<AdminScreen> {
           ),
         ),
         const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: const Border.fromBorderSide(
+              BorderSide(color: AppPalette.border),
+            ),
+          ),
+          child: Wrap(
+            spacing: 28,
+            runSpacing: 12,
+            children: [
+              _shiftOverviewStat('Turnos recientes', '${_shifts.length}'),
+              _shiftOverviewStat('Abiertos', '$openShifts'),
+              _shiftOverviewStat('Cerrados', '${_shifts.length - openShifts}'),
+              _shiftOverviewStat(
+                'Horas transcurridas',
+                '${elapsedHours.toStringAsFixed(2)} h',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 3),
+          child: LocalizedText(
+            'Mostrando hasta los 100 turnos más recientes según los filtros.',
+            style: TextStyle(color: AppPalette.textMuted, fontSize: 12),
+          ),
+        ),
+        const SizedBox(height: 12),
         Wrap(
           spacing: 12,
           runSpacing: 10,
@@ -2077,6 +2229,7 @@ class _AdminScreenState extends State<AdminScreen> {
               width: 230,
               child: DropdownButtonFormField<int?>(
                 initialValue: _shiftLocationFilter,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: translateUiText(
                     'Todas las sucursales',
@@ -2107,6 +2260,7 @@ class _AdminScreenState extends State<AdminScreen> {
               width: 180,
               child: DropdownButtonFormField<String>(
                 initialValue: _shiftStatus,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: translateUiText(
                     'Estado',
@@ -2150,25 +2304,61 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  Widget _shiftOverviewStat(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: AppPalette.text,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        LocalizedText(
+          label,
+          style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
+        ),
+      ],
+    );
+  }
+
   Widget _employeeShiftsCard(
     String employeeKey,
     List<Map<String, dynamic>> shifts,
   ) {
+    final elapsedHours = shifts.fold<double>(
+      0,
+      (total, shift) =>
+          total + ((shift['hours_worked'] as num?)?.toDouble() ?? 0),
+    );
+    final shiftsLabel = translateUiText(
+      shifts.length == 1 ? 'Turno' : 'Turnos',
+      widget.locale,
+    );
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 6),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: ExpansionTile(
         key: PageStorageKey<String>(employeeKey),
         tilePadding: const EdgeInsets.symmetric(horizontal: 14),
         childrenPadding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
         visualDensity: VisualDensity.compact,
-        title: LocalizedText(
+        title: Text(
           shifts.first['employee_name'] as String? ?? '',
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          '${shifts.length} $shiftsLabel · '
+          '${elapsedHours.toStringAsFixed(2)} '
+          '${translateUiText('hours worked', widget.locale)}',
+          style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
         ),
         children: [
           for (var index = 0; index < shifts.length; index++) ...[
@@ -2181,84 +2371,31 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Widget _shiftRow(Map<String, dynamic> shift) {
-    final clockInValue = shift['clocked_in_at_local'] as String? ?? '—';
-    final clockIn = _compactShiftTime(clockInValue);
-    final clockOutValue = shift['clocked_out_at_local'] as String?;
-    final crossesDate =
-        clockOutValue != null &&
-        clockInValue.split(' ').first != clockOutValue.split(' ').first;
-    final clockOut = clockOutValue == null
-        ? translateUiText('En curso', Localizations.localeOf(context))
-        : _compactShiftTime(clockOutValue, includeDate: crossesDate);
-    final location = shift['location_name'] as String? ?? '';
-    final validation =
-        shift['clock_in_validation_method'] == 'assigned_location'
-        ? translateUiText(
-            'Sucursal seleccionada sin GPS',
-            Localizations.localeOf(context),
-          )
-        : translateUiText(
-            'Ubicación validada por GPS',
-            Localizations.localeOf(context),
-          );
-    final subtitle = [
-      location,
-      validation,
-    ].where((value) => value.isNotEmpty).join(' · ');
-
-    return ListTile(
-      dense: true,
-      visualDensity: VisualDensity.compact,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-      title: Text(
-        '$clockIn → $clockOut',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-      ),
-      subtitle: LocalizedText(
-        subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12, color: Color(0xFF687A73)),
-      ),
-      trailing: PopupMenuButton<String>(
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-        tooltip: translateUiText(
-          'Acciones del turno',
-          Localizations.localeOf(context),
-        ),
-        onSelected: (action) {
-          if (action == 'adjust') _adjustShift(shift);
-          if (action == 'history') _showAdjustments(shift);
-        },
-        itemBuilder: (context) => const [
-          PopupMenuItem(
-            value: 'adjust',
-            child: ListTile(
-              leading: Icon(Icons.edit_calendar_outlined),
-              title: LocalizedText('Corregir turno'),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'history',
-            child: ListTile(
-              leading: Icon(Icons.history),
-              title: LocalizedText('Ver auditoría'),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-        ],
-      ),
+    return _AdminShiftSummaryTile(
+      key: ValueKey<int>(shift['id'] as int),
+      api: widget.api,
+      shift: shift,
+      locale: widget.locale,
+      revision: _shiftDataRevision,
+      canLoadSummary: true,
+      canViewPay:
+          _isAdmin &&
+          _locationValidationPolicy['daily_gross_estimates_available'] == true,
+      onAdjust: () => _adjustShift(shift),
+      onShowHistory: () => _showAdjustments(shift),
+      onReviewBreaks: () async {
+        await _reviewShiftBreaks({
+          ...shift,
+          'date': (shift['clocked_in_at_local'] as String? ?? '')
+              .split(' ')
+              .first,
+          'status': shift['clocked_out_at_utc'] == null
+              ? 'in_progress'
+              : 'worked',
+        });
+        await _refresh();
+      },
     );
-  }
-
-  String _compactShiftTime(String value, {bool includeDate = true}) {
-    final parts = value.split(' ');
-    if (parts.length < 2) return value;
-    return includeDate ? '${parts[0]} ${parts[1]}' : parts[1];
   }
 
   Widget _buildLeaveRequestsPage() {
@@ -2346,7 +2483,7 @@ class _AdminScreenState extends State<AdminScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -2373,7 +2510,7 @@ class _AdminScreenState extends State<AdminScreen> {
             const SizedBox(height: 5),
             LocalizedText(
               '$leaveLabel · ${request['location_name']}',
-              style: const TextStyle(color: Color(0xFF687A73)),
+              style: const TextStyle(color: AppPalette.textMuted),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -2392,14 +2529,14 @@ class _AdminScreenState extends State<AdminScreen> {
               const SizedBox(height: 12),
               LocalizedText(
                 'Nota: ${request['reason']}',
-                style: const TextStyle(color: Color(0xFF35564C)),
+                style: const TextStyle(color: AppPalette.textMuted),
               ),
             ],
             if ((request['decision_note'] as String?)?.isNotEmpty == true) ...[
               const SizedBox(height: 8),
               LocalizedText(
                 'Respuesta: ${request['decision_note']}',
-                style: const TextStyle(color: Color(0xFF687A73)),
+                style: const TextStyle(color: AppPalette.textMuted),
               ),
             ],
             if (pending) ...[
@@ -2448,7 +2585,7 @@ class _AdminScreenState extends State<AdminScreen> {
               const SizedBox(height: 4),
               LocalizedText(
                 subtitle,
-                style: const TextStyle(color: Color(0xFF687A73)),
+                style: const TextStyle(color: AppPalette.textMuted),
               ),
             ],
           ),
@@ -2467,37 +2604,11 @@ class _AdminScreenState extends State<AdminScreen> {
 }
 
 class _AdminBrand extends StatelessWidget {
-  const _AdminBrand({this.compact = false});
-
-  final bool compact;
+  const _AdminBrand();
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: const Color(0xFFDCEFE8),
-            borderRadius: BorderRadius.circular(13),
-          ),
-          child: const Icon(Icons.schedule, color: Color(0xFF176B58)),
-        ),
-        if (!compact) ...[
-          const SizedBox(width: 12),
-          const LocalizedText(
-            'PUNCH',
-            style: TextStyle(
-              color: Color(0xFF123B34),
-              letterSpacing: 2,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ],
-    );
+    return AppLogo(variant: AppLogoVariant.lockupNavy, height: 94);
   }
 }
 
@@ -2521,19 +2632,28 @@ class _ApiConfigurationMessage extends StatelessWidget {
 }
 
 class _InlineNotice extends StatelessWidget {
-  const _InlineNotice({required this.message, this.isError = false});
+  const _InlineNotice({
+    required this.message,
+    this.isError = false,
+    this.isWarning = false,
+  });
 
   final String message;
   final bool isError;
+  final bool isWarning;
 
   @override
   Widget build(BuildContext context) {
     final foreground = isError
-        ? const Color(0xFF8A352C)
-        : const Color(0xFF176B58);
+        ? AppPalette.error
+        : isWarning
+        ? AppPalette.warning
+        : AppPalette.tealDeep;
     final background = isError
-        ? const Color(0xFFFFECE9)
-        : const Color(0xFFE7F4EE);
+        ? AppPalette.errorSoft
+        : isWarning
+        ? AppPalette.warningSoft
+        : AppPalette.infoSoft;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -2565,13 +2685,13 @@ class _SummaryCard extends StatelessWidget {
         color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFE3EBE7)),
+          side: const BorderSide(color: AppPalette.border),
         ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              Icon(icon, color: const Color(0xFF176B58)),
+              Icon(icon, color: AppPalette.tealDeep),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -2583,7 +2703,7 @@ class _SummaryCard extends StatelessWidget {
                     ),
                     LocalizedText(
                       label,
-                      style: const TextStyle(color: Color(0xFF687A73)),
+                      style: const TextStyle(color: AppPalette.textMuted),
                     ),
                   ],
                 ),
@@ -2614,11 +2734,11 @@ class _EmptyState extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE3EBE7)),
+        border: Border.all(color: AppPalette.border),
       ),
       child: Column(
         children: [
-          Icon(icon, size: 38, color: const Color(0xFF176B58)),
+          Icon(icon, size: 38, color: AppPalette.tealDeep),
           const SizedBox(height: 12),
           LocalizedText(
             title,
@@ -2628,7 +2748,7 @@ class _EmptyState extends StatelessWidget {
           LocalizedText(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF687A73)),
+            style: const TextStyle(color: AppPalette.textMuted),
           ),
         ],
       ),
@@ -2644,7 +2764,7 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = active ? const Color(0xFF176B58) : const Color(0xFF697771);
+    final color = active ? AppPalette.tealDeep : AppPalette.textMuted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -2676,7 +2796,7 @@ class _ShiftTime extends StatelessWidget {
       children: [
         LocalizedText(
           label,
-          style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
+          style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
         ),
         LocalizedText(
           value,
@@ -2754,13 +2874,13 @@ class _EmployeePortalAccountDialogState
             const SizedBox(height: 10),
             const LocalizedText(
               'Se generará una contraseña temporal de un solo uso. El empleado tendrá que cambiarla al entrar.',
-              style: TextStyle(color: Color(0xFF687A73)),
+              style: TextStyle(color: AppPalette.textMuted),
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
               LocalizedText(
                 _error!,
-                style: const TextStyle(color: Color(0xFF9A3E32)),
+                style: const TextStyle(color: AppPalette.error),
               ),
             ],
           ],
@@ -3338,7 +3458,10 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
               LocalizedText(
                 'Horas en el horario: ${_scheduledHours().toStringAsFixed(2)} h/semana. '
                 'El monto es bruto; aún no se estiman impuestos ni neto.',
-                style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
+                style: const TextStyle(
+                  color: AppPalette.textMuted,
+                  fontSize: 12,
+                ),
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
@@ -3418,7 +3541,7 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
               ),
               const LocalizedText(
                 'El descanso no pagado se resta de las horas. Los turnos especiales se programan desde el menú del empleado.',
-                style: TextStyle(color: Color(0xFF687A73), fontSize: 12),
+                style: TextStyle(color: AppPalette.textMuted, fontSize: 12),
               ),
               const SizedBox(height: 8),
               ...List.generate(7, (index) {
@@ -3427,7 +3550,7 @@ class _EmployeeEmploymentEditorState extends State<_EmployeeEmploymentEditor> {
                 return Card(
                   elevation: 0,
                   margin: const EdgeInsets.only(bottom: 6),
-                  color: const Color(0xFFF7F9F8),
+                  color: AppPalette.canvas,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -3859,7 +3982,7 @@ class _SpecialShiftDialogState extends State<_SpecialShiftDialog> {
                   alignment: Alignment.centerLeft,
                   child: LocalizedText(
                     _error!,
-                    style: const TextStyle(color: Color(0xFF9A3E32)),
+                    style: const TextStyle(color: AppPalette.error),
                   ),
                 ),
             ],
@@ -3961,7 +4084,7 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
                 const SizedBox(height: 8),
                 LocalizedText(
                   _error!,
-                  style: const TextStyle(color: Color(0xFF9A3E32)),
+                  style: const TextStyle(color: AppPalette.error),
                 ),
               ],
             ],
@@ -4049,7 +4172,7 @@ class _EmployeeLocationsEditorState extends State<_EmployeeLocationsEditor> {
                   padding: const EdgeInsets.only(top: 8),
                   child: LocalizedText(
                     _error!,
-                    style: const TextStyle(color: Color(0xFF9A3E32)),
+                    style: const TextStyle(color: AppPalette.error),
                   ),
                 ),
             ],
@@ -4766,7 +4889,7 @@ class _ShiftBreakEditDialogState extends State<_ShiftBreakEditDialog> {
               const SizedBox(height: 8),
               Text(
                 '${_t('Location time zone')}: ${widget.timezone}',
-                style: const TextStyle(color: Color(0xFF687A73)),
+                style: const TextStyle(color: AppPalette.textMuted),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
@@ -4926,10 +5049,12 @@ class _LocationEditor extends StatefulWidget {
   const _LocationEditor({
     this.location,
     this.locationValidationAvailable = false,
+    this.clockInPhotoAvailable = false,
   });
 
   final Map<String, dynamic>? location;
   final bool locationValidationAvailable;
+  final bool clockInPhotoAvailable;
 
   @override
   State<_LocationEditor> createState() => _LocationEditorState();
@@ -4959,6 +5084,7 @@ class _LocationEditorState extends State<_LocationEditor> {
   late String _lastSuggestedTimezone;
   String _quebecEasterHoliday = 'good_friday';
   String _locationValidationMode = 'inherit';
+  String _clockInPhotoMode = 'inherit';
   String? _error;
 
   @override
@@ -5007,6 +5133,11 @@ class _LocationEditorState extends State<_LocationEditor> {
           false => 'not_required',
           _ => 'inherit',
         };
+    _clockInPhotoMode = switch (location['clock_in_photo_required']) {
+      true => 'required',
+      false => 'not_required',
+      _ => 'inherit',
+    };
     _isActive = location['is_active'] as bool? ?? true;
     for (final controller in [
       _address,
@@ -5241,6 +5372,11 @@ class _LocationEditorState extends State<_LocationEditor> {
         'not_required' => false,
         _ => null,
       },
+      'clock_in_photo_required': switch (_clockInPhotoMode) {
+        'required' => true,
+        'not_required' => false,
+        _ => null,
+      },
       'timezone': _timezone.text.trim(),
       'jurisdiction': _jurisdiction,
       'quebec_easter_holiday': _quebecEasterHoliday,
@@ -5370,7 +5506,7 @@ class _LocationEditorState extends State<_LocationEditor> {
                   child: LocalizedText(
                     'Coordenadas: ${_latitude!.toStringAsFixed(6)}, '
                     '${_longitude!.toStringAsFixed(6)}',
-                    style: const TextStyle(color: Color(0xFF687A73)),
+                    style: const TextStyle(color: AppPalette.textMuted),
                   ),
                 ),
               ],
@@ -5380,7 +5516,7 @@ class _LocationEditorState extends State<_LocationEditor> {
                 child: LocalizedText(
                   'Geocerca: radio de ${_radiusMeters.toStringAsFixed(0)} m · '
                   'precisión máxima de ${_maxAccuracyMeters.toStringAsFixed(0)} m',
-                  style: const TextStyle(color: Color(0xFF687A73)),
+                  style: const TextStyle(color: AppPalette.textMuted),
                 ),
               ),
               if (widget.locationValidationAvailable) ...[
@@ -5418,11 +5554,50 @@ class _LocationEditorState extends State<_LocationEditor> {
                     'La validación GPS no está incluida en el plan actual.',
                   ),
                 ),
+              if (widget.clockInPhotoAvailable) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: _clockInPhotoMode,
+                  decoration: const InputDecoration(
+                    label: LocalizedText('Photo of employee at clock-in'),
+                    helperText:
+                        'If required, the employee must accept a photo to start a shift.',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'inherit',
+                      child: LocalizedText(
+                        'Usar la política de la organización',
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: 'required',
+                      child: LocalizedText('Photo mandatory'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'not_required',
+                      child: LocalizedText('Photo not required'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _clockInPhotoMode = value);
+                    }
+                  },
+                ),
+              ] else
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: LocalizedText(
+                    'Clock-in photo verification is not included in the current plan.',
+                  ),
+                ),
               const Align(
                 alignment: Alignment.centerLeft,
                 child: LocalizedText(
                   'Búsqueda de direcciones con OpenStreetMap.',
-                  style: TextStyle(color: Color(0xFF687A73), fontSize: 12),
+                  style: TextStyle(color: AppPalette.textMuted, fontSize: 12),
                 ),
               ),
               const SizedBox(height: 12),
@@ -5548,7 +5723,7 @@ class _LocationEditorState extends State<_LocationEditor> {
                   padding: const EdgeInsets.only(top: 10),
                   child: LocalizedText(
                     _error!,
-                    style: const TextStyle(color: Color(0xFF9A3E32)),
+                    style: const TextStyle(color: AppPalette.error),
                   ),
                 ),
             ],
@@ -5750,7 +5925,10 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
               Text(
                 '${translateUiText('Zona horaria de la sucursal', Localizations.localeOf(context))}: '
                 '${widget.shift['timezone'] ?? 'UTC'}',
-                style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
+                style: const TextStyle(
+                  color: AppPalette.textMuted,
+                  fontSize: 12,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -5768,7 +5946,7 @@ class _ShiftAdjustmentEditorState extends State<_ShiftAdjustmentEditor> {
               if (_error != null)
                 LocalizedText(
                   _error!,
-                  style: const TextStyle(color: Color(0xFF9A3E32)),
+                  style: const TextStyle(color: AppPalette.error),
                 ),
             ],
           ),
@@ -5832,6 +6010,764 @@ class _DatePickerField extends StatelessWidget {
           tooltip: translateUiText('Seleccionar fecha', locale),
           onPressed: () => _selectDate(context),
           icon: const Icon(Icons.calendar_today_outlined),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminShiftSummaryTile extends StatefulWidget {
+  const _AdminShiftSummaryTile({
+    required this.api,
+    required this.shift,
+    required this.locale,
+    required this.revision,
+    required this.canLoadSummary,
+    required this.canViewPay,
+    required this.onAdjust,
+    required this.onShowHistory,
+    required this.onReviewBreaks,
+    super.key,
+  });
+
+  final AdminApi api;
+  final Map<String, dynamic> shift;
+  final Locale locale;
+  final int revision;
+  final bool canLoadSummary;
+  final bool canViewPay;
+  final Future<void> Function() onAdjust;
+  final Future<void> Function() onShowHistory;
+  final Future<void> Function() onReviewBreaks;
+
+  @override
+  State<_AdminShiftSummaryTile> createState() => _AdminShiftSummaryTileState();
+}
+
+class _AdminShiftSummaryTileState extends State<_AdminShiftSummaryTile> {
+  Map<String, dynamic>? _summary;
+  bool _expanded = false;
+  bool _loading = false;
+  bool _loadingPhoto = false;
+  String? _error;
+  String? _photoError;
+  int _summaryRequestId = 0;
+
+  String _t(String value) => translateUiText(value, widget.locale);
+
+  @override
+  void didUpdateWidget(covariant _AdminShiftSummaryTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.revision != oldWidget.revision && _expanded) {
+      _summaryRequestId++;
+      _summary = null;
+      _error = null;
+      _loadSummary();
+    }
+  }
+
+  Future<void> _loadSummary() async {
+    if (!widget.canLoadSummary) return;
+    final requestId = ++_summaryRequestId;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final summary = await widget.api.shiftSummary(
+        (widget.shift['id'] as num).toInt(),
+      );
+      if (!mounted || requestId != _summaryRequestId) return;
+      setState(() => _summary = summary);
+    } on AdminApiException catch (error) {
+      if (mounted && requestId == _summaryRequestId) {
+        setState(() => _error = error.message);
+      }
+    } finally {
+      if (mounted && requestId == _summaryRequestId) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _runAndReload(Future<void> Function() action) async {
+    await action();
+    if (!mounted) return;
+    await _loadSummary();
+  }
+
+  Future<void> _viewClockInPhoto() async {
+    if (_loadingPhoto) return;
+    setState(() {
+      _loadingPhoto = true;
+      _photoError = null;
+    });
+    Uint8List? photoBytes;
+    try {
+      photoBytes = await widget.api.shiftPhoto(
+        (widget.shift['id'] as num).toInt(),
+      );
+    } on AdminApiException catch (error) {
+      if (mounted) setState(() => _photoError = error.message);
+    } finally {
+      if (mounted) setState(() => _loadingPhoto = false);
+    }
+    if (!mounted || photoBytes == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: SizedBox(
+            width: 720,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _t('Clock-in photo'),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: _t('Close'),
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+                  ),
+                  child: Center(
+                    child: Semantics(
+                      image: true,
+                      label: _t('Employee clock-in photo'),
+                      child: Image.memory(photoBytes!, fit: BoxFit.contain),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                LocalizedText(
+                  '${_t('Captured')}: ${_summary?['photo_captured_at_utc'] ?? '—'} · '
+                  '${_t('Automatically deleted')}: ${_summary?['photo_expires_at_utc'] ?? '—'}',
+                  style: const TextStyle(
+                    color: AppPalette.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _clockRange() {
+    final startValue = widget.shift['clocked_in_at_local'] as String? ?? '—';
+    final endValue = widget.shift['clocked_out_at_local'] as String?;
+    final startParts = startValue.split(' ');
+    final endParts = endValue?.split(' ') ?? const <String>[];
+    final startDate = startParts.isNotEmpty ? startParts[0] : '—';
+    final startTime = _clockTime(startParts);
+    if (endParts.length < 2) {
+      return '$startDate · $startTime · ${_t('En curso')}';
+    }
+    final endDate = endParts[0];
+    final endTime = _clockTime(endParts);
+    final sameDate = startDate == endDate;
+    return sameDate
+        ? '$startDate · $startTime → $endTime'
+        : '$startDate · $startTime → $endDate · $endTime';
+  }
+
+  String _clockTime(List<String> parts) {
+    if (parts.length < 2) return '—';
+    final value = parts[1];
+    return value.substring(0, value.length >= 5 ? 5 : value.length);
+  }
+
+  String _amount(dynamic value) {
+    if (value is! num) return _t('Unavailable');
+    return 'CAD ${value.toStringAsFixed(2)}';
+  }
+
+  String _hours(dynamic value) =>
+      value is num ? '${value.toStringAsFixed(2)} h' : _t('Unavailable');
+
+  Widget _metric(String label, String value, {bool emphasize = false}) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 120, maxWidth: 210),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              color: emphasize ? AppPalette.tealDeep : AppPalette.text,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(height: 2),
+          LocalizedText(
+            label,
+            style: const TextStyle(color: AppPalette.textMuted, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _methodLine(
+    String label,
+    String? method,
+    String? accuracy,
+    String? distance,
+  ) {
+    final methodLabel = switch (method) {
+      'assigned_location' => _t('Sucursal seleccionada sin GPS'),
+      'geofence' => _t('Ubicación validada por GPS'),
+      'not_checked' => _t('Sin validación GPS'),
+      _ => _t('Information unavailable'),
+    };
+    final details = <String>[methodLabel];
+    if (accuracy != null) details.add('${_t('Accuracy')}: $accuracy m');
+    if (distance != null) details.add('${_t('Distance')}: $distance m');
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(
+            Icons.my_location_outlined,
+            size: 16,
+            color: AppPalette.textMuted,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${_t(label)}: ${details.join(' · ')}',
+              style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBreaks() {
+    final breaks = (_summary?['breaks'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    if (breaks.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(
+          _t('No breaks recorded for this shift.'),
+          style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 10),
+        LocalizedText('Breaks', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 4),
+        for (final breakData in breaks)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: [
+                Icon(
+                  breakData['payment_classification'] == 'unpaid'
+                      ? Icons.remove_circle_outline
+                      : Icons.check_circle_outline,
+                  size: 16,
+                  color: breakData['payment_classification'] == 'unclassified'
+                      ? AppPalette.warning
+                      : AppPalette.tealDeep,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${breakData['work_date'] ?? ''} · '
+                    '${breakData['segment_start_time'] ?? '—'}–'
+                    '${breakData['segment_end_time'] ?? '—'} · '
+                    '${breakData['payment_classification'] == 'unpaid'
+                        ? _t('Unpaid')
+                        : breakData['payment_classification'] == 'paid'
+                        ? _t('Paid')
+                        : _t('Unclassified')}'
+                    '${breakData['minutes'] is num ? ' · ${(breakData['minutes'] as num).toStringAsFixed(0)} ${_t('minutes')}' : ''}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSegments() {
+    final segments = (_summary?['segments'] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    final hasHoliday = segments.any(
+      (segment) => segment['holiday_work_pay'] is Map,
+    );
+    if (segments.length <= 1 && !hasHoliday) {
+      final note = segments.isEmpty
+          ? null
+          : segments.single['gross_estimate_note'];
+      if (note is! String || !widget.canViewPay) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          _t(note),
+          style: const TextStyle(color: AppPalette.warning, fontSize: 12),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (segments.length > 1) ...[
+          const Divider(height: 20),
+          LocalizedText(
+            'Daily shift breakdown',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          const SizedBox(height: 6),
+        ],
+        for (final segment in segments)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    if (segments.length > 1)
+                      Text(
+                        '${segment['work_date'] ?? '—'} · '
+                        '${segment['start_time'] ?? '—'}–${segment['end_time'] ?? '—'}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    Text(
+                      '${_t('Horas transcurridas')}: ${_hours(segment['elapsed_hours'])}',
+                      style: const TextStyle(color: AppPalette.textMuted),
+                    ),
+                    if (segment['payable_hours'] is num)
+                      Text(
+                        '${_t('Horas pagables')}: ${_hours(segment['payable_hours'])}',
+                        style: const TextStyle(color: AppPalette.textMuted),
+                      ),
+                    if (widget.canViewPay &&
+                        segment['effective_hourly_rate'] is num)
+                      Text(
+                        '${_t(segment['compensation_type'] == 'annual_salary' ? 'Hourly-equivalent cost' : 'Hourly rate')}: ${_amount(segment['effective_hourly_rate'])}/h',
+                        style: const TextStyle(color: AppPalette.textMuted),
+                      ),
+                    if (widget.canViewPay &&
+                        segment['gross_estimate_amount'] is num)
+                      Text(
+                        '${_t('Gross estimate')}: ${_amount(segment['gross_estimate_amount'])}',
+                        style: const TextStyle(
+                          color: AppPalette.tealDeep,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+                if (widget.canViewPay &&
+                    segment['gross_estimate_note'] is String)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      _t(segment['gross_estimate_note'] as String),
+                      style: const TextStyle(
+                        color: AppPalette.warning,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                _buildHolidayEstimate(segment),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildHolidayEstimate(Map segment) {
+    final holiday = segment['holiday_work_pay'];
+    if (holiday is! Map) return const SizedBox.shrink();
+    final reviewReasons = (holiday['review_reasons'] as List? ?? const [])
+        .whereType<String>()
+        .toList();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppPalette.warningSoft,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${_t('Statutory holiday')}: ${segment['holiday_name'] ?? _t('Holiday shift')}',
+            style: const TextStyle(
+              color: AppPalette.warning,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (holiday['statutory_holiday_pay_estimate'] is num)
+            Text(
+              '${_t('Holiday pay estimate')}: ${_amount(holiday['statutory_holiday_pay_estimate'])}',
+            ),
+          if (holiday['additional_work_premium_estimate'] is num)
+            Text(
+              '${_t('Work premium estimate')}: ${_amount(holiday['additional_work_premium_estimate'])}',
+            ),
+          for (final reason in reviewReasons) Text('• $reason'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetails() {
+    if (!widget.canLoadSummary) {
+      return _InlineNotice(
+        message: _t('Shift detail is not included in the current plan.'),
+      );
+    }
+    if (_loading) return const LinearProgressIndicator();
+    if (_error != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _InlineNotice(message: _error!, isError: true),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _loadSummary,
+            icon: const Icon(Icons.refresh),
+            label: Text(_t('Retry')),
+          ),
+        ],
+      );
+    }
+    if (_summary == null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: _loadSummary,
+          icon: const Icon(Icons.refresh),
+          label: Text(_t('Load shift detail')),
+        ),
+      );
+    }
+
+    final status =
+        _summary!['gross_estimate_status'] as String? ?? 'requires_review';
+    final reasons = (_summary!['gross_estimate_reasons'] as List? ?? const [])
+        .whereType<String>()
+        .toList();
+    final breakTrackingComplete = _summary!['break_tracking_complete'] == true;
+    final unclassified =
+        (_summary!['unclassified_break_count'] as num?)?.toInt() ?? 0;
+    final grossStatusLabel = switch (status) {
+      'estimated' => _t('Estimated'),
+      'not_available' => _t('Not included'),
+      _ => _t('Requires review'),
+    };
+    final grossStatusColor = status == 'estimated'
+        ? AppPalette.success
+        : status == 'not_available'
+        ? AppPalette.textMuted
+        : AppPalette.warning;
+    final grossAmount = widget.canViewPay
+        ? _amount(_summary!['gross_estimate_amount'])
+        : _t('Not available');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (unclassified > 0 || !breakTrackingComplete)
+          _InlineNotice(
+            message: _t(
+              !breakTrackingComplete
+                  ? 'Confirm break records before relying on hours or pay.'
+                  : 'Classify all breaks before relying on payable hours or gross pay.',
+            ),
+            isWarning: true,
+          ),
+        if (unclassified > 0 || !breakTrackingComplete)
+          const SizedBox(height: 12),
+        Wrap(
+          spacing: 24,
+          runSpacing: 14,
+          children: [
+            _metric('Horas transcurridas', _hours(_summary!['elapsed_hours'])),
+            if (_summary!['payable_hours'] is num)
+              _metric('Horas pagables', _hours(_summary!['payable_hours'])),
+            _metric(
+              'Pausas no pagadas',
+              '${((_summary!['unpaid_break_minutes'] as num?) ?? 0).toStringAsFixed(0)} ${_t('minutes')}',
+            ),
+            if (widget.canViewPay)
+              _metric(
+                'Gross estimate',
+                grossAmount,
+                emphasize: _summary!['gross_estimate_amount'] is num,
+              ),
+            if (widget.canViewPay && _summary!['effective_hourly_rate'] is num)
+              _metric(
+                _summary!['compensation_type'] == 'annual_salary'
+                    ? 'Hourly-equivalent cost'
+                    : 'Hourly rate',
+                '${_amount(_summary!['effective_hourly_rate'])}/h',
+              ),
+            if (widget.canViewPay && _summary!['rate_varies'] == true)
+              _metric('Hourly rate', _t('Rate changes during this shift.')),
+            _metric(
+              'Break tracking',
+              breakTrackingComplete
+                  ? _t('Break records complete')
+                  : _t('Break records incomplete'),
+            ),
+          ],
+        ),
+        if (widget.canViewPay)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Icon(
+                  status == 'estimated'
+                      ? Icons.check_circle_outline
+                      : Icons.warning_amber_outlined,
+                  size: 16,
+                  color: grossStatusColor,
+                ),
+                Text(
+                  grossStatusLabel,
+                  style: TextStyle(
+                    color: grossStatusColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Text('·'),
+                const LocalizedText(
+                  'Gross base estimate; statutory holiday pay is shown separately.',
+                  style: TextStyle(color: AppPalette.textMuted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        if (reasons.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _InlineNotice(
+              message: reasons.map(_t).join(' '),
+              isWarning: true,
+            ),
+          ),
+        if (!widget.canViewPay)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LocalizedText(
+              'Pay details are only available to admins when gross estimates are included in the plan.',
+              style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
+            ),
+          ),
+        const SizedBox(height: 10),
+        _methodLine(
+          'Clock-in validation',
+          widget.shift['clock_in_validation_method'] as String?,
+          (widget.shift['clock_in_accuracy_meters'] as num?)?.toStringAsFixed(
+            0,
+          ),
+          (widget.shift['clock_in_distance_meters'] as num?)?.toStringAsFixed(
+            0,
+          ),
+        ),
+        if (widget.shift['clocked_out_at_utc'] != null)
+          _methodLine(
+            'Clock-out validation',
+            widget.shift['clock_out_validation_method'] as String?,
+            (widget.shift['clock_out_accuracy_meters'] as num?)
+                ?.toStringAsFixed(0),
+            (widget.shift['clock_out_distance_meters'] as num?)
+                ?.toStringAsFixed(0),
+          ),
+        _buildBreaks(),
+        _buildSegments(),
+        if (_summary!['clock_in_photo_available'] == true) ...[
+          const Divider(height: 20),
+          OutlinedButton.icon(
+            onPressed: _loadingPhoto ? null : _viewClockInPhoto,
+            icon: _loadingPhoto
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.photo_camera_back_outlined),
+            label: Text(
+              _loadingPhoto ? _t('Loading photo…') : _t('View clock-in photo'),
+            ),
+          ),
+          if (_photoError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _InlineNotice(message: _photoError!, isError: true),
+            ),
+        ],
+        const Divider(height: 20),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => _runAndReload(widget.onAdjust),
+              icon: const Icon(Icons.edit_calendar_outlined),
+              label: Text(_t('Correct shift')),
+            ),
+            OutlinedButton.icon(
+              onPressed: widget.onReviewBreaks,
+              icon: const Icon(Icons.free_breakfast_outlined),
+              label: Text(_t('Review breaks')),
+            ),
+            TextButton.icon(
+              onPressed: widget.onShowHistory,
+              icon: const Icon(Icons.history),
+              label: Text(_t('View audit')),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isOpen = widget.shift['clocked_out_at_utc'] == null;
+    final location =
+        widget.shift['location_name'] as String? ?? _t('Unassigned / legacy');
+    final timezone = widget.shift['timezone'] as String? ?? 'UTC';
+    final knownGross = _summary?['gross_estimate_amount'];
+    return ExpansionTile(
+      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      visualDensity: VisualDensity.compact,
+      onExpansionChanged: (expanded) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          setState(() => _expanded = expanded);
+          if (expanded && _summary == null) _loadSummary();
+        });
+      },
+      title: Text(
+        _clockRange(),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: AppPalette.text,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Icon(
+              Icons.storefront_outlined,
+              size: 14,
+              color: AppPalette.textMuted,
+            ),
+            Text(
+              location,
+              style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
+            ),
+            Text(
+              '· $timezone',
+              style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
+            ),
+            if (knownGross is num && widget.canViewPay)
+              Text(
+                '${_t('Gross estimate')}: ${_amount(knownGross)}',
+                style: const TextStyle(
+                  color: AppPalette.tealDeep,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
+        ),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ShiftStatusPill(
+            label: isOpen ? _t('Abierto') : _t('Cerrado'),
+            open: isOpen,
+          ),
+          const SizedBox(width: 4),
+          Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+        ],
+      ),
+      children: [
+        Align(alignment: Alignment.centerLeft, child: _buildDetails()),
+      ],
+    );
+  }
+}
+
+class _ShiftStatusPill extends StatelessWidget {
+  const _ShiftStatusPill({required this.label, required this.open});
+
+  final String label;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = open ? AppPalette.warning : AppPalette.success;
+    final background = open ? AppPalette.warningSoft : AppPalette.successSoft;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -6521,7 +7457,7 @@ class _PayrollPageState extends State<_PayrollPage> {
         ? Map<String, dynamic>.from(snapshot['holiday_work_pay'] as Map)
         : null;
     return Card(
-      color: const Color(0xFFF7F9F8),
+      color: AppPalette.canvas,
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -6553,8 +7489,8 @@ class _PayrollPageState extends State<_PayrollPage> {
               statusText,
               style: TextStyle(
                 color: status == 'requires_review'
-                    ? const Color(0xFF9A3E32)
-                    : const Color(0xFF48665A),
+                    ? AppPalette.error
+                    : AppPalette.textMuted,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -6717,7 +7653,7 @@ class _PayrollApprovalDialogState extends State<_PayrollApprovalDialog> {
               ),
             ),
             if (_error != null)
-              Text(_error!, style: const TextStyle(color: Color(0xFF9A3E32))),
+              Text(_error!, style: const TextStyle(color: AppPalette.error)),
           ],
         ),
       ),

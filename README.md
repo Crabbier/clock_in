@@ -39,6 +39,11 @@ REST API and MySQL/MariaDB.
 - The kiosk can record break start/end times. Admins review and classify each
   break as paid or unpaid; hourly gross estimates are shown only when the shift
   has complete break tracking and the breaks are classified.
+- Organizations may require a consented photo at clock-in globally or override
+  that policy at individual locations. Photos are stored outside the public web
+  root, visible only to organization admins and managers assigned to that
+  location, and automatically deleted after 30 days. The feature is off unless
+  the plan includes `clock_in_photos`.
 - Admins can configure weekly, biweekly, semimonthly, or monthly pay periods,
   review gross-pay snapshots, acknowledge exceptions, approve and lock periods,
   then download an Excel-compatible CSV. The export is an estimate, not a
@@ -63,6 +68,11 @@ kiosk:
 flutter pub get
 flutter run -d chrome --dart-define=API_BASE_URL=https://api.example.com/
 ```
+
+Clock-in photo capture supports Android, iOS, Web, Windows, macOS, and Linux.
+Web kiosks must be served from HTTPS in production; camera permission is not
+available on an insecure origin. Linux desktop builds require GStreamer
+development and runtime packages.
 
 Run the admin portal in development with:
 
@@ -124,6 +134,10 @@ Keep `security.allowed_origin` separate: for a web app served anywhere on
    Set `mail.from_address`, `mail.from_name`, and `mail.admin_app_url` to the
    hosting-provider-approved sender and the admin web app URL before sending
    owner invitations.
+   The example stores photos under `api/private/clock-in-photos`, outside
+   `public/`; ensure the PHP process can create and access this private
+   directory. Do not move it under the public web root. Set PHP upload limits
+   to allow a 4 MB image (`upload_max_filesize=4M`, `post_max_size=5M`).
    Locations and their geofences are managed in the admin portal, not in this
    configuration file.
 3. From the `api` folder, start PHP's local server:
@@ -201,7 +215,8 @@ and 52.
    `migrate_multi_location.sql`, `migrate_employee_portal.sql`,
    `migrate_employee_scheduling.sql`, `migrate_multi_tenant.sql`,
    `migrate_developer_console.sql`, `migrate_schedule_calendar.sql`,
-   `migrate_break_tracking.sql`, then `migrate_payroll_periods.sql`.
+   `migrate_break_tracking.sql`, `migrate_payroll_periods.sql`, then
+   `migrate_clock_in_photos.sql`.
    Do not rerun an already-applied migration.
    `migrate_multi_tenant.sql` associates all existing records with one default
    organization and assigns it a non-limited legacy plan to preserve current
@@ -245,6 +260,7 @@ and 52.
    `database/migrate_schedule_calendar.sql`,
    `database/migrate_break_tracking.sql`,
    `database/migrate_payroll_periods.sql`, `src/payroll.php`,
+   `database/migrate_clock_in_photos.sql`, `bin/purge_clock_in_photos.php`,
    `database/schema.sql`, `src/developer.php`, and
    `bin/create_developer.php`.
 7. Upload the **entire** `api` folder to a private directory such as
@@ -267,6 +283,10 @@ and 52.
        migrate_schedule_calendar.sql
        migrate_break_tracking.sql
        migrate_payroll_periods.sql
+       migrate_clock_in_photos.sql
+     private/
+       .htaccess
+       clock-in-photos/          # Private: created by the API, never commit photos
      public/
        .htaccess
        index.php
@@ -287,10 +307,24 @@ and 52.
    Ideally keep `config.php`, `src/`, `bin/`, and `database/` outside the public
    web root. If the API must remain under the existing site's public folder,
    upload the included `.htaccess` protection files at the API root and in
-   `src/`, `bin/`, `database/`, and `tests/`. They deny direct browser access
-   to configuration and private files while PHP can still include them.
+   `src/`, `bin/`, `database/`, `tests/`, and `private/`. They deny direct
+   browser access to configuration, private files, and photo storage while
+   PHP can still include them.
    Confirm with HostGator that Apache honors these rules; do not expose private
    configuration or source files.
+   The `clock_in_photos` plan feature is disabled by default. Enable it for the
+   desired plan in the Developer console, then an organization admin can set
+   the organization default and location overrides. Confirm the configured
+   `storage.clock_in_photos_path` is writable by PHP and remains outside
+   `public/`.
+   Add a daily cPanel cron job to enforce the 30-day retention period:
+
+   ```sh
+   php /home/CPANEL_USER/clock-api/bin/purge_clock_in_photos.php
+   ```
+
+   Coordinate hosting backups with the retention policy; old photos in backups
+   are not removed by this command.
 8. To create the first administrator, use HostGator SSH from the API directory.
    Enter the password without echoing or placing it in shell history:
 
@@ -453,14 +487,18 @@ uploading each web artifact.
   locations with their effective GPS validation requirement.
 - `POST /clock-events` — validates the employee PIN, enforces the effective
   location policy for clock-in/out, then records clock-in/out or a break start
-  and end. Break actions do not request GPS coordinates.
+  and end. Break actions do not request GPS coordinates. Where clock-in photos
+  are required, this endpoint accepts a multipart JPEG only with
+  `photo_consent=true`; without an accepted photo it will not open the shift.
 - `POST /admin/auth/login`, `GET /admin/auth/me`,
   `POST /admin/auth/logout` — administer expiring bearer-token sessions.
 - `GET/POST /admin/locations`, `PATCH /admin/locations/{id}` — manage locations
-  and optional location-level GPS policy overrides (creation and editing are
-  admin-only).
+  and optional location-level GPS and clock-in photo policy overrides (creation
+  and editing are admin-only). `null` inherits the organization setting.
 - `GET/PATCH /admin/location-validation-policy` — view or update the
   organization-level GPS requirement.
+- `PATCH /admin/clock-in-photo-policy` — enable or disable the organization's
+  default clock-in photo requirement when the plan includes `clock_in_photos`.
 - `GET/PATCH /admin/employees/{id}/location-validation-policy` — view or update
   the employee-level GPS override. `null` inherits the location or organization
   setting.
@@ -470,6 +508,13 @@ uploading each web artifact.
 - `GET /admin/shifts`, `PATCH /admin/shifts/{id}`,
   `GET /admin/shifts/{id}/adjustments` — review shifts and record auditable
   timestamp corrections with a required reason.
+- `GET /admin/shifts/{id}/summary` — return local-day attendance, break
+  classification, payable hours, GPS validation details, and (when authorized
+  and enabled by plan) gross-pay estimates with statutory holiday estimates
+  shown separately.
+- `GET /admin/shifts/{id}/photo` — view the private clock-in photo for an
+  authorized organization admin or manager assigned to that location. Every
+  access is audited; expired photos are unavailable.
 - `GET/POST /admin/shifts/{id}/breaks`,
   `PATCH /admin/shifts/{id}/breaks/{breakId}` — review, add, classify, or
   correct break intervals. Admin changes require a reason and are audited.

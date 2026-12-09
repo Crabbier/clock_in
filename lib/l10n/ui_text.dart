@@ -249,7 +249,380 @@ const Map<String, Map<String, String>> _translations = {
     'fr': 'Approbation et exportation des périodes de paie',
     'es': 'Aprobación y exportación de períodos de pago',
   },
+  'Clock-in photo verification': {
+    'en': 'Clock-in photo verification',
+    'fr': 'Photo de vérification à l’arrivée',
+    'es': 'Verificación fotográfica al fichar',
+  },
+  'Clock-in photo policy updated.': {
+    'en': 'Clock-in photo policy updated.',
+    'fr': 'La règle photo au pointage a été mise à jour.',
+    'es': 'Se actualizó la política de fotos al fichar.',
+  },
+  'Require a photo at clock-in': {
+    'en': 'Require a photo at clock-in',
+    'fr': 'Exiger une photo à l’arrivée',
+    'es': 'Requerir una foto al fichar',
+  },
+  'Default for all locations; individual locations can override. Photos are kept for 30 days.': {
+    'en':
+        'Default for all locations; individual locations can override. Photos are kept for 30 days.',
+    'fr':
+        'Politique par défaut; chaque établissement peut la remplacer. Les photos sont conservées 30 jours.',
+    'es':
+        'Configuración predeterminada; cada sucursal puede cambiarla. Las fotos se conservan 30 días.',
+  },
+  'Clock-in photo verification is not included in the current plan.': {
+    'en': 'Clock-in photo verification is not included in the current plan.',
+    'fr':
+        'La vérification photo à l’arrivée n’est pas incluse dans le forfait actuel.',
+    'es': 'El plan actual no incluye la verificación fotográfica al fichar.',
+  },
+  'Photo required at this location': {
+    'en': 'Photo required at this location',
+    'fr': 'Photo exigée à cet établissement',
+    'es': 'Foto requerida en esta sucursal',
+  },
+  'Photo disabled at this location': {
+    'en': 'Photo disabled at this location',
+    'fr': 'Photo désactivée à cet établissement',
+    'es': 'Foto desactivada en esta sucursal',
+  },
+  'Photo setting inherited from organization': {
+    'en': 'Photo setting inherited from organization',
+    'fr': 'Paramètre photo hérité de l’organisation',
+    'es': 'Configuración de foto heredada de la organización',
+  },
+  'Photo of employee at clock-in': {
+    'en': 'Photo of employee at clock-in',
+    'fr': 'Photo de l’employé à l’arrivée',
+    'es': 'Foto del empleado al fichar',
+  },
+  'Use the organization photo policy': {
+    'en': 'Use the organization photo policy',
+    'fr': 'Utiliser la règle photo de l’organisation',
+    'es': 'Usar la política de fotos de la organización',
+  },
+  'Photo mandatory': {
+    'en': 'Photo mandatory',
+    'fr': 'Photo obligatoire',
+    'es': 'Foto obligatoria',
+  },
+  'Photo not required': {
+    'en': 'Photo not required',
+    'fr': 'Photo non requise',
+    'es': 'Foto no requerida',
+  },
+  'If required, the employee must accept a photo to start a shift.': {
+    'en': 'If required, the employee must accept a photo to start a shift.',
+    'fr':
+        'Si elle est exigée, l’employé doit accepter la photo pour commencer son quart.',
+    'es':
+        'Si se requiere, el empleado debe aceptar la foto para iniciar el turno.',
+  },
+  'Clock-in photo required': {
+    'en': 'Clock-in photo required',
+    'fr': 'Photo requise pour pointer l’arrivée',
+    'es': 'Se requiere una foto para fichar',
+  },
+  'The live camera preview is not saved. If you accept, one photo will be attached to this shift, kept for 30 days, and visible to organization administrators and assigned location managers. No audio is recorded.': {
+    'en':
+        'The live camera preview is not saved. If you accept, one photo will be attached to this shift, kept for 30 days, and visible to organization administrators and assigned location managers. No audio is recorded.',
+    'fr':
+        'L’aperçu en direct n’est pas enregistré. Si vous acceptez, une photo sera jointe à ce quart, conservée 30 jours et visible aux administrateurs et aux gestionnaires de l’établissement. Aucun son n’est enregistré.',
+    'es':
+        'La vista previa en vivo no se guarda. Si aceptas, se adjuntará una foto a este turno, se conservará 30 días y será visible para administradores y managers asignados a la sucursal. No se graba audio.',
+  },
+  'Cancel clock-in': {
+    'en': 'Cancel clock-in',
+    'fr': 'Annuler le pointage',
+    'es': 'Cancelar fichaje',
+  },
+  'Accept and take photo': {
+    'en': 'Accept and take photo',
+    'fr': 'Accepter et prendre la photo',
+    'es': 'Aceptar y tomar foto',
+  },
+  'Starting the camera…': {
+    'en': 'Starting the camera…',
+    'fr': 'Démarrage de la caméra…',
+    'es': 'Iniciando la cámara…',
+  },
+  'Taking your clock-in photo…': {
+    'en': 'Taking your clock-in photo…',
+    'fr': 'Prise de la photo de pointage…',
+    'es': 'Tomando la foto del fichaje…',
+  },
+  'The camera returned an empty photo. No shift was started.': {
+    'en': 'The camera returned an empty photo. No shift was started.',
+    'fr': 'La caméra n’a fourni aucune photo. Le quart n’a pas commencé.',
+    'es': 'La cámara no produjo una foto. El turno no se inició.',
+  },
+  'Camera permission is required for clock-in. No shift was started.': {
+    'en': 'Camera permission is required for clock-in. No shift was started.',
+    'fr': 'L’autorisation de la caméra est requise. Le quart n’a pas commencé.',
+    'es': 'Se necesita permiso de cámara para fichar. El turno no se inició.',
+  },
+  'The camera could not be opened. No shift was started.': {
+    'en': 'The camera could not be opened. No shift was started.',
+    'fr': 'La caméra n’a pas pu être ouverte. Le quart n’a pas commencé.',
+    'es': 'No se pudo abrir la cámara. El turno no se inició.',
+  },
+  'The camera could not be closed safely. No shift was started.': {
+    'en': 'The camera could not be closed safely. No shift was started.',
+    'fr':
+        'La caméra n’a pas pu être fermée correctement. Le quart n’a pas commencé.',
+    'es': 'No se pudo cerrar la cámara correctamente. El turno no se inició.',
+  },
+  'Accept and capture the required photo before clocking in.': {
+    'en': 'Accept and capture the required photo before clocking in.',
+    'fr': 'Acceptez et prenez la photo requise avant de pointer votre arrivée.',
+    'es': 'Acepta y toma la foto requerida antes de fichar.',
+  },
+  'This location does not require a clock-in photo.': {
+    'en': 'This location does not require a clock-in photo.',
+    'fr': 'Cet établissement n’exige pas de photo au pointage.',
+    'es': 'Esta sucursal no requiere una foto al fichar.',
+  },
+  'Clock-in photos can only be submitted when starting a shift.': {
+    'en': 'Clock-in photos can only be submitted when starting a shift.',
+    'fr':
+        'Les photos de pointage ne peuvent être envoyées qu’au début d’un quart.',
+    'es': 'Las fotos solo se pueden enviar al iniciar un turno.',
+  },
+  'The clock-in photo upload is invalid.': {
+    'en': 'The clock-in photo upload is invalid.',
+    'fr': 'Le téléversement de la photo de pointage est invalide.',
+    'es': 'La carga de la foto de fichaje no es válida.',
+  },
+  'The clock-in photo must be smaller than 4 MB.': {
+    'en': 'The clock-in photo must be smaller than 4 MB.',
+    'fr': 'La photo de pointage doit faire moins de 4 Mo.',
+    'es': 'La foto de fichaje debe ser menor de 4 MB.',
+  },
+  'The clock-in photo must be a JPEG image.': {
+    'en': 'The clock-in photo must be a JPEG image.',
+    'fr': 'La photo de pointage doit être une image JPEG.',
+    'es': 'La foto de fichaje debe ser una imagen JPEG.',
+  },
+  'The clock-in photo dimensions are invalid.': {
+    'en': 'The clock-in photo dimensions are invalid.',
+    'fr': 'Les dimensions de la photo de pointage sont invalides.',
+    'es': 'Las dimensiones de la foto de fichaje no son válidas.',
+  },
+  'The clock-in photo could not be read.': {
+    'en': 'The clock-in photo could not be read.',
+    'fr': 'La photo de pointage n’a pas pu être lue.',
+    'es': 'No se pudo leer la foto de fichaje.',
+  },
+  'The required clock-in photo could not be stored. The shift was not started; ask a manager.': {
+    'en':
+        'The required clock-in photo could not be stored. The shift was not started; ask a manager.',
+    'fr':
+        'La photo requise n’a pas pu être stockée. Le quart n’a pas commencé; demandez l’aide d’un gestionnaire.',
+    'es':
+        'No se pudo guardar la foto requerida. El turno no se inició; pide ayuda a un manager.',
+  },
+  'Clock-in cancelled. No photo was saved and no shift was started.': {
+    'en': 'Clock-in cancelled. No photo was saved and no shift was started.',
+    'fr': 'Pointage annulé. Aucune photo ni aucun quart n’a été enregistré.',
+    'es': 'Fichaje cancelado. No se guardó una foto ni se inició el turno.',
+  },
+  'Live camera preview · no photo saved yet': {
+    'en': 'Live camera preview · no photo saved yet',
+    'fr': 'Aperçu caméra en direct · aucune photo enregistrée',
+    'es': 'Vista previa en vivo · todavía no se guarda una foto',
+  },
+  'Clock-in photo': {
+    'en': 'Clock-in photo',
+    'fr': 'Photo de pointage',
+    'es': 'Foto de fichaje',
+  },
+  'Employee clock-in photo': {
+    'en': 'Employee clock-in photo',
+    'fr': 'Photo de pointage de l’employé',
+    'es': 'Foto de fichaje del empleado',
+  },
+  'Captured': {'en': 'Captured', 'fr': 'Prise le', 'es': 'Capturada'},
+  'Automatically deleted': {
+    'en': 'Automatically deleted',
+    'fr': 'Suppression automatique',
+    'es': 'Eliminación automática',
+  },
+  'Loading photo…': {
+    'en': 'Loading photo…',
+    'fr': 'Chargement de la photo…',
+    'es': 'Cargando foto…',
+  },
+  'View clock-in photo': {
+    'en': 'View clock-in photo',
+    'fr': 'Voir la photo de pointage',
+    'es': 'Ver foto de fichaje',
+  },
+  'The clock-in photo could not be loaded.': {
+    'en': 'The clock-in photo could not be loaded.',
+    'fr': 'La photo de pointage n’a pas pu être chargée.',
+    'es': 'No se pudo cargar la foto del fichaje.',
+  },
   'Nómina': {'en': 'Payroll', 'fr': 'Paie', 'es': 'Nómina'},
+  'Turnos recientes': {
+    'en': 'Recent shifts',
+    'fr': 'Quarts récents',
+    'es': 'Turnos recientes',
+  },
+  'Mostrando hasta los 100 turnos más recientes según los filtros.': {
+    'en': 'Showing up to the 100 most recent shifts for these filters.',
+    'fr': 'Jusqu’aux 100 quarts les plus récents pour ces filtres.',
+    'es': 'Mostrando hasta los 100 turnos más recientes según los filtros.',
+  },
+  'hours worked': {
+    'en': 'hours worked',
+    'fr': 'heures travaillées',
+    'es': 'horas trabajadas',
+  },
+  'Information unavailable': {
+    'en': 'Information unavailable',
+    'fr': 'Information non disponible',
+    'es': 'Información no disponible',
+  },
+  'Sin validación GPS': {
+    'en': 'GPS not checked',
+    'fr': 'GPS non vérifié',
+    'es': 'Sin validación GPS',
+  },
+  'Accuracy': {'en': 'Accuracy', 'fr': 'Précision', 'es': 'Precisión'},
+  'Distance': {'en': 'Distance', 'fr': 'Distance', 'es': 'Distancia'},
+  'Clock-in validation': {
+    'en': 'Clock-in validation',
+    'fr': 'Validation à l’arrivée',
+    'es': 'Validación de entrada',
+  },
+  'Clock-out validation': {
+    'en': 'Clock-out validation',
+    'fr': 'Validation au départ',
+    'es': 'Validación de salida',
+  },
+  'Not included': {
+    'en': 'Not included',
+    'fr': 'Non inclus',
+    'es': 'No incluido',
+  },
+  'Rate changes during this shift.': {
+    'en': 'Rate changes during this shift.',
+    'fr': 'Le taux change pendant ce quart.',
+    'es': 'La tarifa cambia durante este turno.',
+  },
+  'Gross base estimate; statutory holiday pay is shown separately.': {
+    'en': 'Gross base estimate; statutory holiday pay is shown separately.',
+    'fr':
+        'Estimation brute de base; l’indemnité de jour férié est présentée séparément.',
+    'es': 'Estimación del bruto base; el pago festivo se muestra por separado.',
+  },
+  'Confirm break records before relying on hours or pay.': {
+    'en': 'Confirm break records before relying on hours or pay.',
+    'fr': 'Confirmez les pauses avant de vous fier aux heures ou au salaire.',
+    'es': 'Confirma las pausas antes de confiar en las horas o el pago.',
+  },
+  'Classify all breaks before relying on payable hours or gross pay.': {
+    'en': 'Classify all breaks before relying on payable hours or gross pay.',
+    'fr':
+        'Classez toutes les pauses avant de vous fier aux heures payables ou au brut.',
+    'es':
+        'Clasifica todas las pausas antes de confiar en las horas pagables o el bruto.',
+  },
+  'Shift detail is not included in the current plan.': {
+    'en': 'Shift detail is not included in the current plan.',
+    'fr': 'Le détail des quarts n’est pas inclus dans le forfait actuel.',
+    'es': 'El plan actual no incluye el detalle de turnos.',
+  },
+  'Load shift detail': {
+    'en': 'Load shift detail',
+    'fr': 'Charger le détail du quart',
+    'es': 'Cargar detalle del turno',
+  },
+  'Daily shift breakdown': {
+    'en': 'Daily shift breakdown',
+    'fr': 'Détail quotidien du quart',
+    'es': 'Desglose diario del turno',
+  },
+  'Holiday pay estimate': {
+    'en': 'Holiday pay estimate',
+    'fr': 'Estimation de l’indemnité de jour férié',
+    'es': 'Estimación del pago festivo',
+  },
+  'Work premium estimate': {
+    'en': 'Work premium estimate',
+    'fr': 'Estimation de la prime de travail',
+    'es': 'Estimación de la prima por trabajo',
+  },
+  'Pay details are only available to admins when gross estimates are included in the plan.': {
+    'en':
+        'Pay details are only available to admins when gross estimates are included in the plan.',
+    'fr':
+        'Les détails de paie sont réservés aux administrateurs et aux forfaits incluant les estimations brutes.',
+    'es':
+        'Los detalles de pago solo están disponibles para administradores si el plan incluye estimaciones brutas.',
+  },
+  'View audit': {
+    'en': 'View audit',
+    'fr': 'Voir l’audit',
+    'es': 'Ver auditoría',
+  },
+  'Break tracking': {
+    'en': 'Break tracking',
+    'fr': 'Suivi des pauses',
+    'es': 'Registro de pausas',
+  },
+  'Unassigned / legacy': {
+    'en': 'Unassigned / legacy',
+    'fr': 'Non attribué / ancien',
+    'es': 'Sin asignar / antiguo',
+  },
+  'Retry': {'en': 'Retry', 'fr': 'Réessayer', 'es': 'Reintentar'},
+  'Annual salary allocation is shown as an hourly-equivalent labor estimate.': {
+    'en':
+        'Annual salary allocation is shown as an hourly-equivalent labor estimate.',
+    'fr':
+        'La répartition du salaire annuel est présentée comme une estimation horaire équivalente.',
+    'es':
+        'La asignación del salario anual se muestra como una estimación de costo horario equivalente.',
+  },
+  'Payable hours could not be determined.': {
+    'en': 'Payable hours could not be determined.',
+    'fr': 'Les heures payables n’ont pas pu être déterminées.',
+    'es': 'No se pudieron determinar las horas pagables.',
+  },
+  'This shift spans more than one year. Review its time and break records manually before using pay estimates.': {
+    'en':
+        'This shift spans more than one year. Review its time and break records manually before using pay estimates.',
+    'fr':
+        'Ce quart dépasse un an. Vérifiez manuellement les heures et les pauses avant d’utiliser les estimations de paie.',
+    'es':
+        'Este turno abarca más de un año. Revisa manualmente sus horas y pausas antes de usar estimaciones de pago.',
+  },
+  'This legacy shift has no assigned location, so paid hours and gross pay cannot be calculated.': {
+    'en':
+        'This legacy shift has no assigned location, so paid hours and gross pay cannot be calculated.',
+    'fr':
+        'Ce quart historique n’a pas d’établissement attribué; les heures payables et le salaire brut ne peuvent pas être calculés.',
+    'es':
+        'Este turno histórico no tiene una sucursal asignada; no se pueden calcular las horas pagables ni el salario bruto.',
+  },
+  'Detailed attendance data is unavailable for this shift. Verify its location and time records.': {
+    'en':
+        'Detailed attendance data is unavailable for this shift. Verify its location and time records.',
+    'fr':
+        'Les données de présence détaillées ne sont pas disponibles. Vérifiez l’établissement et les heures du quart.',
+    'es':
+        'No hay datos detallados de asistencia para este turno. Verifica la sucursal y los registros de hora.',
+  },
+  'A complete gross estimate is not available for every part of this shift.': {
+    'en':
+        'A complete gross estimate is not available for every part of this shift.',
+    'fr':
+        'Une estimation brute complète n’est pas disponible pour chaque partie du quart.',
+    'es': 'No hay una estimación bruta completa para cada parte de este turno.',
+  },
   'The server returned invalid payroll data.': {
     'en': 'The server returned invalid payroll data.',
     'fr': 'Le serveur a renvoyé des données de paie invalides.',
@@ -2936,10 +3309,10 @@ const Map<String, Map<String, String>> _translations = {
     'fr': 'Employé introuvable.',
     'es': 'No se encontró al empleado.',
   },
-  'Clock-in recorded for ': {
-    'en': 'Clock-in recorded for ',
-    'fr': 'Arrivée enregistrée pour ',
-    'es': 'Entrada registrada para ',
+  'Clock-in recorded for': {
+    'en': 'Clock-in recorded for',
+    'fr': 'Arrivée enregistrée pour',
+    'es': 'Entrada registrada para',
   },
   'Clock-out recorded for ': {
     'en': 'Clock-out recorded for ',

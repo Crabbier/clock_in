@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../../data/employee_api.dart';
 import '../../l10n/language_picker.dart';
+import '../../theme/app_palette.dart';
+import '../../widgets/app_logo.dart';
+import '../../widgets/app_navigation_rail.dart';
 
 class EmployeePortalScreen extends StatefulWidget {
   const EmployeePortalScreen({
@@ -351,13 +354,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
   Widget _buildLogin() {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFEAF4EF), Color(0xFFF7F9F8), Color(0xFFEFF3F1)],
-          ),
-        ),
+        decoration: const BoxDecoration(color: AppPalette.canvas),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -391,7 +388,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       height: 470,
       padding: const EdgeInsets.all(42),
       decoration: BoxDecoration(
-        color: const Color(0xFF123B34),
+        color: AppPalette.navy,
         borderRadius: BorderRadius.circular(30),
       ),
       child: Column(
@@ -416,7 +413,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               'Review your shifts and hours, and send time-off requests securely.',
             ),
             style: const TextStyle(
-              color: Color(0xFFD4E5DF),
+              color: AppPalette.onNavyMuted,
               fontSize: 16,
               height: 1.6,
             ),
@@ -424,15 +421,11 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
           const Spacer(),
           Row(
             children: [
-              const Icon(
-                Icons.lock_outline,
-                color: Color(0xFFB7E2D3),
-                size: 18,
-              ),
+              const Icon(Icons.lock_outline, color: AppPalette.teal, size: 18),
               const SizedBox(width: 8),
               LocalizedText(
                 _t('Acceso personal y protegido', 'Private and secure access'),
-                style: const TextStyle(color: Color(0xFFD4E5DF)),
+                style: const TextStyle(color: AppPalette.onNavyMuted),
               ),
             ],
           ),
@@ -447,7 +440,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -468,7 +461,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             LocalizedText(
               _t('Bienvenido de nuevo', 'Welcome back'),
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: const Color(0xFF193A33),
+                color: AppPalette.text,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -478,7 +471,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 'Inicia sesión con la cuenta que te proporcionó tu empresa.',
                 'Sign in with the account provided by your company.',
               ),
-              style: const TextStyle(color: Color(0xFF687A73), height: 1.5),
+              style: const TextStyle(color: AppPalette.textMuted, height: 1.5),
             ),
             const SizedBox(height: 24),
             TextField(
@@ -527,7 +520,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               ),
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Color(0xFF687A73),
+                color: AppPalette.textMuted,
                 fontSize: 12,
                 height: 1.45,
               ),
@@ -545,7 +538,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFFEAF4EF), Color(0xFFF7F9F8)],
+            colors: [AppPalette.canvas, Colors.white],
           ),
         ),
         child: Center(
@@ -557,7 +550,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(28),
-                  side: const BorderSide(color: Color(0xFFE3EBE7)),
+                  side: const BorderSide(color: AppPalette.border),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(32),
@@ -592,7 +585,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                           'For your security, change the temporary password before continuing.',
                         ),
                         style: const TextStyle(
-                          color: Color(0xFF687A73),
+                          color: AppPalette.textMuted,
                           height: 1.5,
                         ),
                       ),
@@ -639,35 +632,31 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
         child: Row(
           children: [
             if (wide)
-              NavigationRail(
+              AppNavigationRail(
                 extended: MediaQuery.sizeOf(context).width >= 1100,
                 selectedIndex: _selectedPage,
                 onDestinationSelected: (index) {
                   setState(() => _selectedPage = index);
                 },
-                leading: const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 16, 12, 28),
-                  child: _Brand(compact: true),
-                ),
                 destinations: [
-                  NavigationRailDestination(
-                    icon: const Icon(Icons.space_dashboard_outlined),
-                    selectedIcon: const Icon(Icons.space_dashboard),
+                  AppNavigationItem(
+                    icon: Icons.space_dashboard_outlined,
+                    selectedIcon: Icons.space_dashboard,
                     label: LocalizedText(_t('Resumen', 'Overview')),
                   ),
-                  NavigationRailDestination(
-                    icon: const Icon(Icons.calendar_month_outlined),
-                    selectedIcon: const Icon(Icons.calendar_month),
+                  AppNavigationItem(
+                    icon: Icons.calendar_month_outlined,
+                    selectedIcon: Icons.calendar_month,
                     label: LocalizedText(_t('Calendario', 'Calendar')),
                   ),
-                  NavigationRailDestination(
-                    icon: const Icon(Icons.schedule_outlined),
-                    selectedIcon: const Icon(Icons.schedule),
+                  AppNavigationItem(
+                    icon: Icons.schedule_outlined,
+                    selectedIcon: Icons.schedule,
                     label: LocalizedText(_t('Mis turnos', 'My shifts')),
                   ),
-                  NavigationRailDestination(
-                    icon: const Icon(Icons.event_available_outlined),
-                    selectedIcon: const Icon(Icons.event_available),
+                  AppNavigationItem(
+                    icon: Icons.event_available_outlined,
+                    selectedIcon: Icons.event_available,
                     label: LocalizedText(_t('Ausencias', 'Time off')),
                   ),
                 ],
@@ -675,7 +664,15 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             Expanded(
               child: Column(
                 children: [
-                  _buildTopBar(),
+                  Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        bottom: BorderSide(color: AppPalette.border),
+                      ),
+                    ),
+                    child: _buildTopBar(),
+                  ),
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
@@ -697,31 +694,31 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       ),
       bottomNavigationBar: wide
           ? null
-          : NavigationBar(
+          : AppBottomNavigationBar(
               selectedIndex: _selectedPage,
               onDestinationSelected: (index) {
                 setState(() => _selectedPage = index);
               },
               destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.space_dashboard_outlined),
-                  selectedIcon: const Icon(Icons.space_dashboard),
-                  label: _t('Resumen', 'Overview'),
+                AppNavigationItem(
+                  icon: Icons.space_dashboard_outlined,
+                  selectedIcon: Icons.space_dashboard,
+                  label: Text(_t('Resumen', 'Overview')),
                 ),
-                NavigationDestination(
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  selectedIcon: const Icon(Icons.calendar_month),
-                  label: _t('Calendario', 'Calendar'),
+                AppNavigationItem(
+                  icon: Icons.calendar_month_outlined,
+                  selectedIcon: Icons.calendar_month,
+                  label: Text(_t('Calendario', 'Calendar')),
                 ),
-                NavigationDestination(
-                  icon: const Icon(Icons.schedule_outlined),
-                  selectedIcon: const Icon(Icons.schedule),
-                  label: _t('Turnos', 'Shifts'),
+                AppNavigationItem(
+                  icon: Icons.schedule_outlined,
+                  selectedIcon: Icons.schedule,
+                  label: Text(_t('Turnos', 'Shifts')),
                 ),
-                NavigationDestination(
-                  icon: const Icon(Icons.event_available_outlined),
-                  selectedIcon: const Icon(Icons.event_available),
-                  label: _t('Ausencias', 'Time off'),
+                AppNavigationItem(
+                  icon: Icons.event_available_outlined,
+                  selectedIcon: Icons.event_available,
+                  label: Text(_t('Ausencias', 'Time off')),
                 ),
               ],
             ),
@@ -731,6 +728,28 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
   Widget _buildTopBar() {
     final firstName = (_user?['full_name'] as String? ?? '').split(' ').first;
     final compact = MediaQuery.sizeOf(context).width < 440;
+    final title = LocalizedText(
+      _t('Hola, $firstName', 'Hello, $firstName'),
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        color: AppPalette.text,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+    final subtitle = LocalizedText(
+      _t('Tu espacio personal de trabajo', 'Your personal work space'),
+      style: const TextStyle(color: AppPalette.textMuted),
+    );
+    final languagePicker = LanguagePicker(
+      locale: Localizations.localeOf(context),
+      onChanged: widget.onLocaleChanged,
+      compact: true,
+    );
+    final signOutButton = IconButton(
+      tooltip: _t('Cerrar sesión', 'Sign out'),
+      onPressed: _signOut,
+      icon: const Icon(Icons.logout),
+      visualDensity: compact ? VisualDensity.compact : VisualDensity.standard,
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 14 : 24,
@@ -738,51 +757,42 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
         compact ? 12 : 20,
         12,
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
+      child: compact
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                LocalizedText(
-                  _t('Hola, $firstName', 'Hello, $firstName'),
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: const Color(0xFF193A33),
-                    fontWeight: FontWeight.w700,
+                Row(
+                  children: [
+                    const AppLogo(variant: AppLogoVariant.markNavy, height: 30),
+                    const Spacer(),
+                    languagePicker,
+                    const SizedBox(width: 2),
+                    signOutButton,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                title,
+                subtitle,
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, subtitle],
                   ),
                 ),
-                LocalizedText(
-                  _t(
-                    'Tu espacio personal de trabajo',
-                    'Your personal work space',
-                  ),
-                  style: const TextStyle(color: Color(0xFF687A73)),
+                IconButton(
+                  tooltip: _t('Actualizar', 'Refresh'),
+                  onPressed: _isLoading ? null : _refresh,
+                  icon: const Icon(Icons.refresh),
                 ),
+                languagePicker,
+                const SizedBox(width: 8),
+                signOutButton,
               ],
             ),
-          ),
-          if (!compact)
-            IconButton(
-              tooltip: _t('Actualizar', 'Refresh'),
-              onPressed: _isLoading ? null : _refresh,
-              icon: const Icon(Icons.refresh),
-            ),
-          LanguagePicker(
-            locale: Localizations.localeOf(context),
-            onChanged: widget.onLocaleChanged,
-            compact: true,
-          ),
-          SizedBox(width: compact ? 2 : 8),
-          IconButton(
-            tooltip: _t('Cerrar sesión', 'Sign out'),
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout),
-            visualDensity: compact
-                ? VisualDensity.compact
-                : VisualDensity.standard,
-          ),
-        ],
-      ),
     );
   }
 
@@ -1040,7 +1050,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
           color: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFFE3EBE7)),
+            side: const BorderSide(color: AppPalette.border),
           ),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1067,7 +1077,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                         _calendarMonthLabel(_calendarMonth),
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: const Color(0xFF193A33),
+                          color: AppPalette.text,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1097,7 +1107,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                           child: LocalizedText(
                             label,
                             style: const TextStyle(
-                              color: Color(0xFF687A73),
+                              color: AppPalette.textMuted,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -1145,12 +1155,12 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                     );
                     return Material(
                       color: selected
-                          ? const Color(0xFF176B58)
+                          ? AppPalette.tealDeep
                           : hasCalendarException
                           ? const Color(0xFFF5EAF7)
                           : hasHoliday
                           ? const Color(0xFFFFF3DC)
-                          : const Color(0xFFF7F9F8),
+                          : AppPalette.canvas,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
@@ -1164,7 +1174,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                               style: TextStyle(
                                 color: selected
                                     ? Colors.white
-                                    : const Color(0xFF193A33),
+                                    : AppPalette.text,
                                 fontWeight: selected
                                     ? FontWeight.w700
                                     : FontWeight.w500,
@@ -1178,7 +1188,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                                   _CalendarDot(
                                     color: selected
                                         ? Colors.white
-                                        : const Color(0xFF176B58),
+                                        : AppPalette.tealDeep,
                                   ),
                                 if (hasHoliday)
                                   _CalendarDot(
@@ -1216,7 +1226,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
           runSpacing: 8,
           children: [
             _CalendarLegend(
-              color: const Color(0xFF176B58),
+              color: AppPalette.tealDeep,
               label: _t('Turno', 'Shift'),
             ),
             _CalendarLegend(
@@ -1372,7 +1382,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       margin: const EdgeInsets.only(bottom: 9),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1402,7 +1412,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             const SizedBox(height: 10),
             LocalizedText(
               '${event['location_name']} · ${event['timezone']}',
-              style: const TextStyle(color: Color(0xFF687A73), fontSize: 12),
+              style: const TextStyle(color: AppPalette.textMuted, fontSize: 12),
             ),
             const SizedBox(height: 5),
             LocalizedText(
@@ -1435,7 +1445,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               if (estimateText != null)
                 LocalizedText(
                   estimateText,
-                  style: const TextStyle(color: Color(0xFF35564C)),
+                  style: const TextStyle(color: AppPalette.textMuted),
                 ),
               if (estimateText == null && premiumOnly is num && premiumOnly > 0)
                 LocalizedText(
@@ -1443,7 +1453,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
                     'Prima base estimada: \$${premiumOnly.toStringAsFixed(2)} CAD; total pendiente de historial de nómina.',
                     'Base premium estimate: \$${premiumOnly.toStringAsFixed(2)} CAD; total pending payroll history.',
                   ),
-                  style: const TextStyle(color: Color(0xFF35564C)),
+                  style: const TextStyle(color: AppPalette.textMuted),
                 ),
               if (estimate?['substitute_paid_day_owed_estimate'] is num)
                 LocalizedText(
@@ -1518,7 +1528,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -1579,7 +1589,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: ListTile(
         leading: const _SoftIcon(icon: Icons.place_outlined, small: true),
@@ -1648,7 +1658,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFE3EBE7)),
+        side: const BorderSide(color: AppPalette.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(18),
@@ -1685,12 +1695,12 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
             const SizedBox(height: 7),
             LocalizedText(
               '$dateText · $partialText',
-              style: const TextStyle(color: Color(0xFF35564C)),
+              style: const TextStyle(color: AppPalette.textMuted),
             ),
             const SizedBox(height: 4),
             LocalizedText(
               request['location_name'] as String? ?? '',
-              style: const TextStyle(color: Color(0xFF687A73), fontSize: 13),
+              style: const TextStyle(color: AppPalette.textMuted, fontSize: 13),
             ),
             if ((request['reason'] as String?)?.isNotEmpty == true) ...[
               const SizedBox(height: 10),
@@ -1701,7 +1711,7 @@ class _EmployeePortalScreenState extends State<EmployeePortalScreen> {
               const SizedBox(height: 10),
               LocalizedText(
                 '${_t('Nota del revisor', 'Reviewer note')}: ${request['decision_note']}',
-                style: const TextStyle(color: Color(0xFF687A73)),
+                style: const TextStyle(color: AppPalette.textMuted),
               ),
             ],
           ],
@@ -1739,31 +1749,9 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: compact ? 38 : 44,
-          height: compact ? 38 : 44,
-          decoration: BoxDecoration(
-            color: const Color(0xFFDCEFE8),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(Icons.schedule, color: Color(0xFF176B58)),
-        ),
-        if (!compact) ...[
-          const SizedBox(width: 12),
-          const LocalizedText(
-            'PUNCH',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 2,
-            ),
-          ),
-        ],
-      ],
+    return AppLogo(
+      variant: compact ? AppLogoVariant.markNavy : AppLogoVariant.lockupWhite,
+      height: compact ? 42 : 46,
     );
   }
 }
@@ -1780,10 +1768,10 @@ class _SoftIcon extends StatelessWidget {
       width: small ? 40 : 54,
       height: small ? 40 : 54,
       decoration: BoxDecoration(
-        color: const Color(0xFFDCEFE8),
+        color: AppPalette.tealSoft,
         borderRadius: BorderRadius.circular(small ? 13 : 17),
       ),
-      child: Icon(icon, color: const Color(0xFF176B58), size: small ? 20 : 27),
+      child: Icon(icon, color: AppPalette.tealDeep, size: small ? 20 : 27),
     );
   }
 }
@@ -1810,7 +1798,7 @@ class _WelcomeCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color: const Color(0xFF123B34),
+        color: AppPalette.navy,
         borderRadius: BorderRadius.circular(24),
       ),
       child: Wrap(
@@ -1837,7 +1825,10 @@ class _WelcomeCard extends StatelessWidget {
                     'Aquí tienes un resumen claro de tu actividad y tus solicitudes.',
                     'Here is a clear overview of your activity and requests.',
                   ),
-                  style: const TextStyle(color: Color(0xFFD4E5DF), height: 1.5),
+                  style: const TextStyle(
+                    color: AppPalette.onNavyMuted,
+                    height: 1.5,
+                  ),
                 ),
               ],
             ),
@@ -1847,8 +1838,8 @@ class _WelcomeCard extends StatelessWidget {
             icon: const Icon(Icons.add),
             label: LocalizedText(t('Solicitar ausencia', 'Request time off')),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFB7E2D3),
-              foregroundColor: const Color(0xFF123B34),
+              backgroundColor: AppPalette.teal,
+              foregroundColor: AppPalette.tealInk,
               minimumSize: const Size(190, 48),
             ),
           ),
@@ -1880,7 +1871,7 @@ class _MetricCard extends StatelessWidget {
         color: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: Color(0xFFE3EBE7)),
+          side: const BorderSide(color: AppPalette.border),
         ),
         child: Padding(
           padding: const EdgeInsets.all(17),
@@ -1895,14 +1886,14 @@ class _MetricCard extends StatelessWidget {
                     LocalizedText(
                       value,
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: const Color(0xFF193A33),
+                        color: AppPalette.text,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     LocalizedText(
                       title,
                       style: const TextStyle(
-                        color: Color(0xFF35564C),
+                        color: AppPalette.textMuted,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1942,7 +1933,7 @@ class _CompensationCard extends StatelessWidget {
       width: 250,
       child: Card(
         elevation: 0,
-        color: const Color(0xFF123B34),
+        color: AppPalette.navy,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         child: Padding(
           padding: const EdgeInsets.all(17),
@@ -1980,7 +1971,7 @@ class _CompensationCard extends StatelessWidget {
                               Locale(languageCode),
                             ),
                       style: const TextStyle(
-                        color: Color(0xFFD4E5DF),
+                        color: AppPalette.onNavyMuted,
                         fontSize: 12,
                       ),
                     ),
@@ -1990,7 +1981,7 @@ class _CompensationCard extends StatelessWidget {
                         Locale(languageCode),
                       ),
                       style: const TextStyle(
-                        color: Color(0xFFB7E2D3),
+                        color: AppPalette.teal,
                         fontSize: 10,
                       ),
                     ),
@@ -2033,7 +2024,10 @@ class _CalendarLegend extends StatelessWidget {
       children: [
         _CalendarDot(color: color),
         const SizedBox(width: 6),
-        LocalizedText(label, style: const TextStyle(color: Color(0xFF687A73))),
+        LocalizedText(
+          label,
+          style: const TextStyle(color: AppPalette.textMuted),
+        ),
       ],
     );
   }
@@ -2068,14 +2062,17 @@ class _SectionHeading extends StatelessWidget {
               LocalizedText(
                 title,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: const Color(0xFF193A33),
+                  color: AppPalette.text,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 3),
               LocalizedText(
                 subtitle,
-                style: const TextStyle(color: Color(0xFF687A73), height: 1.4),
+                style: const TextStyle(
+                  color: AppPalette.textMuted,
+                  height: 1.4,
+                ),
               ),
             ],
           ),
@@ -2109,7 +2106,7 @@ class _DetailItem extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 17, color: const Color(0xFF176B58)),
+          Icon(icon, size: 17, color: AppPalette.tealDeep),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -2118,7 +2115,7 @@ class _DetailItem extends StatelessWidget {
                 LocalizedText(
                   label,
                   style: const TextStyle(
-                    color: Color(0xFF687A73),
+                    color: AppPalette.textMuted,
                     fontSize: 12,
                   ),
                 ),
@@ -2145,9 +2142,9 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (status) {
-      'approved' || 'closed' => const Color(0xFF176B58),
+      'approved' || 'closed' => AppPalette.tealDeep,
       'rejected' => const Color(0xFFA44237),
-      'withdrawn' => const Color(0xFF697771),
+      'withdrawn' => AppPalette.textMuted,
       _ => const Color(0xFF9A641E),
     };
     return Container(
@@ -2176,13 +2173,11 @@ class _PortalNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final foreground = isError
-        ? const Color(0xFF8A352C)
-        : const Color(0xFF245E4C);
+    final foreground = isError ? AppPalette.error : AppPalette.success;
     return Container(
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: isError ? const Color(0xFFFFECE9) : const Color(0xFFEAF4EF),
+        color: isError ? AppPalette.errorSoft : AppPalette.successSoft,
         borderRadius: BorderRadius.circular(13),
       ),
       child: LocalizedText(
@@ -2211,11 +2206,11 @@ class _EmptyCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE3EBE7)),
+        border: Border.all(color: AppPalette.border),
       ),
       child: Column(
         children: [
-          Icon(icon, color: const Color(0xFF176B58), size: 34),
+          Icon(icon, color: AppPalette.tealDeep, size: 34),
           const SizedBox(height: 12),
           LocalizedText(
             title,
@@ -2225,7 +2220,7 @@ class _EmptyCard extends StatelessWidget {
           LocalizedText(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF687A73), height: 1.4),
+            style: const TextStyle(color: AppPalette.textMuted, height: 1.4),
           ),
         ],
       ),
@@ -2350,7 +2345,7 @@ class _PasswordChangeDialogState extends State<_PasswordChangeDialog> {
                 alignment: Alignment.centerLeft,
                 child: LocalizedText(
                   _error!,
-                  style: const TextStyle(color: Color(0xFF9A3E32)),
+                  style: const TextStyle(color: AppPalette.error),
                 ),
               ),
             ],
@@ -2684,7 +2679,7 @@ class _LeaveRequestDialogState extends State<_LeaveRequestDialog> {
                   padding: const EdgeInsets.only(top: 8),
                   child: LocalizedText(
                     _error!,
-                    style: const TextStyle(color: Color(0xFF9A3E32)),
+                    style: const TextStyle(color: AppPalette.error),
                   ),
                 ),
             ],

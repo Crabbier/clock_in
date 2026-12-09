@@ -119,6 +119,27 @@ function send_csv(string $content, string $filename, int $status = 200): void
     echo $content;
 }
 
+function send_private_file(
+    string $path,
+    string $contentType,
+    int $status = 200
+): void {
+    if (!is_file($path) || !is_readable($path)) {
+        throw new RuntimeException('The private file is missing or unreadable.');
+    }
+    $fileSize = filesize($path);
+    if ($fileSize === false) {
+        throw new RuntimeException('The private file size could not be read.');
+    }
+    http_response_code($status);
+    header('Content-Type: ' . $contentType);
+    header('Content-Length: ' . $fileSize);
+    header('Content-Disposition: inline; filename="clock-in.jpg"');
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    readfile($path);
+}
+
 function read_json_request(): array
 {
     $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);

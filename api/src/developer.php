@@ -224,6 +224,7 @@ function developer_supported_plan_features(): array
         'schedule_calendar' => 'Admin schedule calendar',
         'daily_gross_estimates' => 'Daily gross estimates',
         'payroll_export' => 'Payroll period approval and export',
+        'clock_in_photos' => 'Clock-in photo verification',
     ];
 }
 

@@ -1,11 +1,16 @@
-import '../../l10n/ui_text.dart';
 import 'dart:async';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/attendance_api.dart';
 import '../../location/device_location_service.dart';
+import '../../location/kiosk_camera_service.dart';
 import '../../l10n/language_picker.dart';
+import '../../l10n/ui_text.dart';
+import '../../theme/app_palette.dart';
+import '../../widgets/app_logo.dart';
 
 class KioskScreen extends StatefulWidget {
   const KioskScreen({
@@ -13,6 +18,7 @@ class KioskScreen extends StatefulWidget {
     required this.locationService,
     required this.locale,
     required this.onLocaleChanged,
+    this.cameraServiceFactory,
     super.key,
   });
 
@@ -20,20 +26,25 @@ class KioskScreen extends StatefulWidget {
   final DeviceLocationService locationService;
   final Locale locale;
   final ValueChanged<Locale> onLocaleChanged;
+  final KioskCameraService Function()? cameraServiceFactory;
 
   @override
   State<KioskScreen> createState() => _KioskScreenState();
 }
 
-class _KioskScreenState extends State<KioskScreen> {
+class _KioskScreenState extends State<KioskScreen> with WidgetsBindingObserver {
   static const _pinLength = 6;
 
   String _pin = '';
   String? _message;
   bool _isSuccess = false;
+  bool _showClockInSuccess = false;
   bool _isSubmitting = false;
+  bool _photoConsentVisible = false;
+  KioskCameraService? _activeCamera;
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
+  Timer? _clockInFeedbackTimer;
 
   bool get _canSubmit =>
       _pin.length == _pinLength &&
@@ -43,6 +54,7 @@ class _KioskScreenState extends State<KioskScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) {
         setState(() => _now = DateTime.now());
@@ -52,23 +64,53 @@ class _KioskScreenState extends State<KioskScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _clockTimer?.cancel();
+    _clockInFeedbackTimer?.cancel();
+    final activeCamera = _activeCamera;
+    if (activeCamera != null) unawaited(activeCamera.dispose());
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed || _activeCamera == null) return;
+    final camera = _activeCamera;
+    setState(() {
+      _activeCamera = null;
+      _message =
+          'Clock-in cancelled because the kiosk left the screen. No shift was started.';
+    });
+    if (_photoConsentVisible) {
+      unawaited(
+        Navigator.of(
+          context,
+          rootNavigator: true,
+        ).maybePop(false).then<void>((_) {}),
+      );
+    }
+    if (camera != null) unawaited(camera.dispose());
   }
 
   void _appendDigit(String digit) {
     if (_isSubmitting || _pin.length == _pinLength) return;
+    _clockInFeedbackTimer?.cancel();
     setState(() {
       _pin += digit;
       _message = null;
+      _isSuccess = false;
+      _showClockInSuccess = false;
     });
   }
 
   void _deleteDigit() {
     if (_isSubmitting || _pin.isEmpty) return;
+    _clockInFeedbackTimer?.cancel();
     setState(() {
       _pin = _pin.substring(0, _pin.length - 1);
       _message = null;
+      _isSuccess = false;
+      _showClockInSuccess = false;
     });
   }
 
@@ -142,8 +184,20 @@ class _KioskScreenState extends State<KioskScreen> {
       final everyLocationRequiresVerification = clockContext.locations.every(
         (location) => location.locationVerificationRequired,
       );
+      final photoPolicyVaries =
+          action == 'clock_in' &&
+          clockContext.locations
+                  .map((location) => location.clockInPhotoRequired)
+                  .toSet()
+                  .length >
+              1;
       ClockResult result;
-      if (everyLocationRequiresVerification) {
+      if (everyLocationRequiresVerification && !photoPolicyVaries) {
+        final photoRequired =
+            action == 'clock_in' &&
+            clockContext.locations.first.clockInPhotoRequired;
+        final photoBytes = photoRequired ? await _captureClockInPhoto() : null;
+        if (photoRequired && photoBytes == null) return;
         if (mounted) setState(() => _message = 'Checking your location…');
         final deviceLocation = await widget.locationService.currentLocation();
         if (!mounted) return;
@@ -153,6 +207,8 @@ class _KioskScreenState extends State<KioskScreen> {
           action: action,
           breaksComplete: breaksComplete,
           location: deviceLocation,
+          photoBytes: photoBytes,
+          photoConsent: photoBytes != null,
         );
       } else {
         ClockLocationOption? openShiftLocation;
@@ -173,6 +229,10 @@ class _KioskScreenState extends State<KioskScreen> {
           }
           return;
         }
+        final photoRequired =
+            action == 'clock_in' && location.clockInPhotoRequired;
+        final photoBytes = photoRequired ? await _captureClockInPhoto() : null;
+        if (photoRequired && photoBytes == null) return;
         DeviceLocation? deviceLocation;
         if (location.locationVerificationRequired) {
           if (mounted) setState(() => _message = 'Checking your location…');
@@ -186,6 +246,8 @@ class _KioskScreenState extends State<KioskScreen> {
           breaksComplete: breaksComplete,
           location: deviceLocation,
           locationId: location.id,
+          photoBytes: photoBytes,
+          photoConsent: photoBytes != null,
         );
       }
       if (!mounted) return;
@@ -210,8 +272,26 @@ class _KioskScreenState extends State<KioskScreen> {
   }
 
   void _showClockResult(ClockResult result) {
+    if (result.action == 'clocked_in') {
+      _clockInFeedbackTimer?.cancel();
+      final message = translateUiText('Clock-in recorded for', widget.locale);
+      setState(() {
+        _isSuccess = true;
+        _showClockInSuccess = true;
+        _message = '$message ${result.employeeName}';
+      });
+      _clockInFeedbackTimer = Timer(const Duration(milliseconds: 2600), () {
+        if (!mounted) return;
+        setState(() {
+          _isSuccess = false;
+          _showClockInSuccess = false;
+          _message = null;
+        });
+      });
+      return;
+    }
+
     final messageKey = switch (result.action) {
-      'clocked_in' => 'Clock-in recorded',
       'clocked_out' => 'Clock-out recorded',
       'break_started' => 'Break started',
       'break_ended' => 'Break ended',
@@ -234,6 +314,139 @@ class _KioskScreenState extends State<KioskScreen> {
       _isSuccess = true;
       _message = '$message $employeeAndLocation.';
     });
+  }
+
+  Future<Uint8List?> _captureClockInPhoto() async {
+    final camera =
+        widget.cameraServiceFactory?.call() ?? DeviceKioskCameraService();
+    Uint8List? photoBytes;
+    String? failureMessage;
+    var cancelled = false;
+    if (mounted) {
+      setState(() => _message = 'Starting the camera…');
+    }
+
+    try {
+      await camera.initialize();
+      if (!mounted) return null;
+      setState(() {
+        _activeCamera = camera;
+        _message = null;
+      });
+
+      _photoConsentVisible = true;
+      final accepted = await _confirmClockInPhoto();
+      _photoConsentVisible = false;
+      if (accepted != true) {
+        cancelled = true;
+      } else {
+        if (mounted) {
+          setState(() => _message = 'Taking your clock-in photo…');
+        }
+        photoBytes = await camera.captureJpeg();
+        if (photoBytes.isEmpty) {
+          photoBytes = null;
+          failureMessage =
+              'The camera returned an empty photo. No shift was started.';
+        }
+      }
+    } on CameraException catch (error) {
+      failureMessage = error.code.contains('Denied')
+          ? 'Camera permission is required for clock-in. No shift was started.'
+          : 'The camera could not be opened. No shift was started.';
+    } on PlatformException {
+      failureMessage = 'The camera could not be opened. No shift was started.';
+    } on StateError catch (error) {
+      failureMessage = error.message.toString();
+    } finally {
+      try {
+        await camera.dispose();
+      } on CameraException {
+        failureMessage =
+            'The camera could not be closed safely. No shift was started.';
+        photoBytes = null;
+      } on PlatformException {
+        failureMessage =
+            'The camera could not be closed safely. No shift was started.';
+        photoBytes = null;
+      }
+      if (mounted) {
+        setState(() {
+          _activeCamera = null;
+          _message =
+              failureMessage ??
+              (cancelled
+                  ? 'Clock-in cancelled. No photo was saved and no shift was started.'
+                  : null);
+          _isSuccess = false;
+        });
+      }
+    }
+    return failureMessage == null ? photoBytes : null;
+  }
+
+  Future<bool?> _confirmClockInPhoto() {
+    final locale = Localizations.localeOf(context);
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text(translateUiText('Clock-in photo required', locale)),
+        content: Text(
+          translateUiText(
+            'The live camera preview is not saved. If you accept, one photo will be attached to this shift, kept for 30 days, and visible to organization administrators and assigned location managers. No audio is recorded.',
+            locale,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(translateUiText('Cancel clock-in', locale)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(translateUiText('Accept and take photo', locale)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPhotoCameraPreview({required double height}) {
+    final camera = _activeCamera;
+    if (camera == null) return const SizedBox.shrink();
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            camera.buildPreview(),
+            Align(
+              alignment: Alignment.bottomLeft,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                color: AppPalette.navy.withValues(alpha: 0.82),
+                child: const LocalizedText(
+                  'Live camera preview · no photo saved yet',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<String?> _selectAttendanceAction() {
@@ -402,6 +615,10 @@ class _KioskScreenState extends State<KioskScreen> {
                           children: [
                             _buildCompactHeader(),
                             const SizedBox(height: 16),
+                            if (_activeCamera != null) ...[
+                              _buildPhotoCameraPreview(height: 180),
+                              const SizedBox(height: 12),
+                            ],
                             Expanded(
                               child: _buildKeypadPanel(apiNotConfigured),
                             ),
@@ -422,7 +639,7 @@ class _KioskScreenState extends State<KioskScreen> {
     return Container(
       padding: const EdgeInsets.all(36),
       decoration: BoxDecoration(
-        color: const Color(0xFF123B34),
+        color: AppPalette.navy,
         borderRadius: BorderRadius.circular(28),
       ),
       child: Column(
@@ -440,26 +657,22 @@ class _KioskScreenState extends State<KioskScreen> {
             ],
           ),
           const Spacer(),
-          const Icon(
-            Icons.waving_hand_rounded,
-            color: Color(0xFFB7E2D3),
-            size: 36,
-          ),
-          const SizedBox(height: 18),
-          LocalizedText(
-            'Welcome to work.',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 320),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+                child: child,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          LocalizedText(
-            'Enter your 6-digit employee code to clock in or out.',
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: const Color(0xFFD4E5DF),
-              height: 1.5,
-            ),
+            child: _activeCamera != null
+                ? _buildPhotoCameraPreview(height: 340)
+                : _showClockInSuccess
+                ? _buildClockInSuccessMark()
+                : _buildWelcomeInstructions(),
           ),
           const Spacer(),
           LocalizedText(
@@ -478,9 +691,60 @@ class _KioskScreenState extends State<KioskScreen> {
             dateText,
             style: Theme.of(
               context,
-            ).textTheme.bodyMedium?.copyWith(color: const Color(0xFFD4E5DF)),
+            ).textTheme.bodyMedium?.copyWith(color: AppPalette.onNavyMuted),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildWelcomeInstructions() {
+    return Column(
+      key: const ValueKey<String>('kiosk-welcome'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.waving_hand_rounded, color: AppPalette.teal, size: 36),
+        const SizedBox(height: 18),
+        LocalizedText(
+          'Welcome to work.',
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 8),
+        LocalizedText(
+          'Enter your 6-digit employee code to clock in or out.',
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            color: AppPalette.onNavyMuted,
+            height: 1.5,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildClockInSuccessMark() {
+    return TweenAnimationBuilder<double>(
+      key: const ValueKey<String>('clock-in-success'),
+      tween: Tween(begin: 0.65, end: 1),
+      duration: const Duration(milliseconds: 480),
+      curve: Curves.elasticOut,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: Container(
+        width: 96,
+        height: 96,
+        decoration: const BoxDecoration(
+          color: AppPalette.teal,
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(
+          Icons.check_rounded,
+          color: AppPalette.tealInk,
+          size: 58,
+        ),
       ),
     );
   }
@@ -502,7 +766,7 @@ class _KioskScreenState extends State<KioskScreen> {
             alwaysUse24HourFormat: true,
           ),
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            color: const Color(0xFF123B34),
+            color: AppPalette.navy,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -516,7 +780,7 @@ class _KioskScreenState extends State<KioskScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFFE5ECE8)),
+        border: Border.all(color: AppPalette.border),
       ),
       child: Column(
         children: [
@@ -527,7 +791,7 @@ class _KioskScreenState extends State<KioskScreen> {
           LocalizedText(
             'Employee code',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              color: const Color(0xFF193A33),
+              color: AppPalette.text,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -536,7 +800,7 @@ class _KioskScreenState extends State<KioskScreen> {
             'Your code stays private on this screen.',
             style: Theme.of(
               context,
-            ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF697B74)),
+            ).textTheme.bodyMedium?.copyWith(color: AppPalette.textMuted),
           ),
           const SizedBox(height: 18),
           _PinDisplay(pin: _pin, length: _pinLength),
@@ -550,9 +814,7 @@ class _KioskScreenState extends State<KioskScreen> {
                 _message!,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: _isSuccess
-                      ? const Color(0xFF176B58)
-                      : const Color(0xFF9A4D12),
+                  color: _isSuccess ? AppPalette.tealDeep : AppPalette.warning,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -580,9 +842,9 @@ class _KioskScreenState extends State<KioskScreen> {
                   : const Icon(Icons.check_circle_outline),
               label: LocalizedText(_isSubmitting ? 'Please wait' : 'Confirm'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF176B58),
+                backgroundColor: AppPalette.tealDeep,
                 foregroundColor: Colors.white,
-                disabledBackgroundColor: const Color(0xFFE5ECE8),
+                disabledBackgroundColor: AppPalette.border,
                 disabledForegroundColor: const Color(0xFF8A9892),
                 textStyle: const TextStyle(
                   fontWeight: FontWeight.w700,
@@ -638,30 +900,9 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = compact ? const Color(0xFF123B34) : Colors.white;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: compact ? 38 : 44,
-          height: compact ? 38 : 44,
-          decoration: BoxDecoration(
-            color: const Color(0xFFB7E2D3),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Icon(Icons.schedule_rounded, color: Color(0xFF123B34)),
-        ),
-        const SizedBox(width: 12),
-        LocalizedText(
-          'PUNCH',
-          style: TextStyle(
-            color: color,
-            fontSize: compact ? 17 : 19,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 2,
-          ),
-        ),
-      ],
+    return AppLogo(
+      variant: compact ? AppLogoVariant.markNavy : AppLogoVariant.lockupWhite,
+      height: compact ? 40 : 46,
     );
   }
 }
@@ -685,8 +926,8 @@ class _PinDisplay extends StatelessWidget {
             height: 16,
             decoration: BoxDecoration(
               color: index < pin.length
-                  ? const Color(0xFF176B58)
-                  : const Color(0xFFE2E9E5),
+                  ? AppPalette.tealDeep
+                  : AppPalette.border,
               shape: BoxShape.circle,
             ),
           ),
@@ -712,7 +953,7 @@ class _NumberKey extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFF3F7F5),
+      color: AppPalette.canvas,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: enabled ? onPressed : null,
@@ -722,16 +963,14 @@ class _NumberKey extends StatelessWidget {
               ? Icon(
                   icon,
                   color: enabled
-                      ? const Color(0xFF365B50)
+                      ? AppPalette.tealDeep
                       : const Color(0xFFA8B5AF),
                   size: 23,
                 )
               : LocalizedText(
                   label!,
                   style: TextStyle(
-                    color: enabled
-                        ? const Color(0xFF1E3831)
-                        : const Color(0xFFA8B5AF),
+                    color: enabled ? AppPalette.text : const Color(0xFFA8B5AF),
                     fontSize: 24,
                     fontWeight: FontWeight.w600,
                   ),
@@ -757,7 +996,7 @@ class _ConfigurationNotice extends StatelessWidget {
       child: const LocalizedText(
         'API address not configured. See the setup guide before recording shifts.',
         textAlign: TextAlign.center,
-        style: TextStyle(color: Color(0xFF794313), fontSize: 12),
+        style: TextStyle(color: AppPalette.warning, fontSize: 12),
       ),
     );
   }

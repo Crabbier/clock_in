@@ -170,6 +170,116 @@ if (
     throw new RuntimeException('Annual salary must be shown as a flagged hourly-equivalent cost estimate.');
 }
 
+$shiftSummary = admin_shift_summary_payload(
+    [
+        'id' => 99,
+        'location_timezone' => 'America/Toronto',
+        'clocked_in_at_utc' => '2026-03-08 04:30:00',
+        'clocked_out_at_utc' => '2026-03-08 07:30:00',
+        'break_tracking_complete' => true,
+    ],
+    [
+        [
+            'id' => 99,
+            'type' => 'actual',
+            'date' => '2026-03-07',
+            'start_time' => '23:30',
+            'end_time' => '00:00',
+            'hours' => 0.5,
+            'payable_hours' => 0.5,
+            'unpaid_break_minutes' => 0,
+            'unclassified_break_count' => 0,
+            'gross_estimate_amount' => 10.0,
+            'gross_estimate_status' => 'estimated',
+            'effective_hourly_rate' => 20.0,
+            'breaks' => [],
+        ],
+        [
+            'id' => 99,
+            'type' => 'actual',
+            'date' => '2026-03-08',
+            'start_time' => '00:00',
+            'end_time' => '03:30',
+            'hours' => 2.5,
+            'payable_hours' => 2.5,
+            'unpaid_break_minutes' => 0,
+            'unclassified_break_count' => 0,
+            'gross_estimate_amount' => 50.0,
+            'gross_estimate_status' => 'estimated',
+            'effective_hourly_rate' => 20.0,
+            'breaks' => [],
+            'holiday_name' => 'Holiday',
+            'holiday_work_pay' => [
+                'review_required' => true,
+                'statutory_holiday_pay_estimate' => null,
+            ],
+        ],
+    ],
+    true
+);
+if (
+    $shiftSummary['elapsed_hours'] !== 3.0 ||
+    $shiftSummary['payable_hours'] !== 3.0 ||
+    $shiftSummary['gross_estimate_amount'] !== 60.0 ||
+    $shiftSummary['gross_estimate_status'] !== 'estimated' ||
+    count($shiftSummary['segments']) !== 2
+) {
+    throw new RuntimeException('Shift summaries must aggregate local-day hours and gross estimates.');
+}
+$missingShiftPay = admin_shift_summary_payload(
+    [
+        'id' => 100,
+        'location_timezone' => 'UTC',
+        'clocked_in_at_utc' => '2026-12-01 09:00:00',
+        'clocked_out_at_utc' => '2026-12-01 17:00:00',
+        'break_tracking_complete' => false,
+    ],
+    [[
+        'type' => 'actual',
+        'date' => '2026-12-01',
+        'hours' => 8.0,
+        'payable_hours' => null,
+        'gross_estimate_amount' => null,
+        'gross_estimate_status' => 'requires_review',
+        'gross_estimate_reason' => 'The break record has not been confirmed.',
+        'breaks' => [],
+    ]],
+    true
+);
+if (
+    $missingShiftPay['payable_hours'] !== null ||
+    $missingShiftPay['gross_estimate_amount'] !== null ||
+    $missingShiftPay['gross_estimate_status'] !== 'requires_review' ||
+    $missingShiftPay['gross_estimate_reasons'] === []
+) {
+    throw new RuntimeException('Incomplete shift data must not produce an estimated gross amount.');
+}
+$managerShiftSummary = admin_shift_summary_payload(
+    [
+        'id' => 101,
+        'location_timezone' => 'UTC',
+        'clocked_in_at_utc' => '2026-12-01 09:00:00',
+        'clocked_out_at_utc' => '2026-12-01 17:00:00',
+        'break_tracking_complete' => true,
+    ],
+    [[
+        'type' => 'actual',
+        'date' => '2026-12-01',
+        'hours' => 8.0,
+        'payable_hours' => 8.0,
+        'gross_estimate_amount' => null,
+        'gross_estimate_status' => 'not_available',
+        'breaks' => [],
+    ]],
+    false
+);
+if (
+    $managerShiftSummary['gross_estimate_amount'] !== null ||
+    $managerShiftSummary['gross_estimate_status'] !== 'not_available'
+) {
+    throw new RuntimeException('Shift summaries must not expose compensation to users without pay access.');
+}
+
 $duplicateEmployeesRejected = false;
 try {
     validate_calendar_employee_ids([4, 4]);

@@ -17,6 +17,49 @@ if (effective_location_verification_required(0, 1, 1, true)) {
 if (effective_location_verification_required(1, 1, 1, false)) {
     throw new RuntimeException('A plan without GPS entitlement must disable validation.');
 }
+if (!effective_clock_in_photo_required(null, 1, true)) {
+    throw new RuntimeException('Clock-in photos must inherit the organization setting.');
+}
+if (effective_clock_in_photo_required(0, 1, true)) {
+    throw new RuntimeException('A location may disable inherited photo capture.');
+}
+if (!effective_clock_in_photo_required(1, 0, true)) {
+    throw new RuntimeException('A location may enable photo capture for its employees.');
+}
+if (effective_clock_in_photo_required(1, 1, false)) {
+    throw new RuntimeException('A plan without photo entitlement must disable photo capture.');
+}
+if (!validate_clock_photo_consent('true') || validate_clock_photo_consent('false')) {
+    throw new RuntimeException('Multipart consent flags must parse explicitly.');
+}
+validate_clock_in_photo_request('clock_in', true, true, true);
+$photoConsentRequired = false;
+try {
+    validate_clock_in_photo_request('clock_in', true, false, false);
+} catch (ApiException $error) {
+    $photoConsentRequired = $error->errorCode === 'clock_in_photo_required';
+}
+if (!$photoConsentRequired) {
+    throw new RuntimeException('A required employee photo must be accepted and captured before clock-in.');
+}
+$unexpectedPhotoRejected = false;
+try {
+    validate_clock_in_photo_request('clock_in', false, true, true);
+} catch (ApiException $error) {
+    $unexpectedPhotoRejected = $error->errorCode === 'unexpected_photo';
+}
+if (!$unexpectedPhotoRejected) {
+    throw new RuntimeException('Photos must not be uploaded when the location policy does not require them.');
+}
+$breakPhotoRejected = false;
+try {
+    validate_clock_in_photo_request('break_start', false, true, true);
+} catch (ApiException $error) {
+    $breakPhotoRejected = $error->errorCode === 'unexpected_photo';
+}
+if (!$breakPhotoRejected) {
+    throw new RuntimeException('Employee photos must only be sent with a new shift clock-in.');
+}
 
 if (resolve_clock_action(null, false, false) !== 'clock_in') {
     throw new RuntimeException('Legacy clock requests without a shift must still clock in.');

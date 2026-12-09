@@ -45,7 +45,15 @@ try {
 
     $scheduleAdminResponse = handle_schedule_admin_request($path, $_SERVER['REQUEST_METHOD']);
     if ($scheduleAdminResponse !== null) {
-        send_json($scheduleAdminResponse['body'], $scheduleAdminResponse['status']);
+        if (($scheduleAdminResponse['content_type'] ?? null) === 'image/jpeg') {
+            send_private_file(
+                $scheduleAdminResponse['file_path'],
+                $scheduleAdminResponse['content_type'],
+                $scheduleAdminResponse['status']
+            );
+        } else {
+            send_json($scheduleAdminResponse['body'], $scheduleAdminResponse['status']);
+        }
         exit;
     }
 
@@ -81,7 +89,8 @@ try {
     }
 
     if ($path === '/clock-events' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        send_json(record_clock_event(read_json_request()), 201);
+        [$clockPayload, $photoUpload] = clock_event_request();
+        send_json(record_clock_event($clockPayload, $photoUpload), 201);
         exit;
     }
 

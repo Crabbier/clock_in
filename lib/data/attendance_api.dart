@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -114,7 +115,16 @@ class AttendanceApi {
     bool? breaksComplete,
     DeviceLocation? location,
     int? locationId,
+    Uint8List? photoBytes,
+    bool photoConsent = false,
   }) async {
+    if ((photoConsent && photoBytes == null) ||
+        (photoBytes != null &&
+            (!photoConsent || photoBytes.isEmpty || action != 'clock_in'))) {
+      throw const ClockApiException(
+        'A clock-in photo and employee approval are both required.',
+      );
+    }
     final body = <String, dynamic>{'pin': pin};
     if (action != null) body['action'] = action;
     if (breaksComplete != null) {
@@ -128,15 +138,18 @@ class AttendanceApi {
       });
     }
     if (locationId != null) body['location_id'] = locationId;
+    if (photoBytes != null) body['photo_consent'] = true;
     try {
-      final response = await ApiRetry.send(
-        client: _client,
-        method: 'POST',
-        uri: _endpoint('clock-events'),
-        headers: const {'content-type': 'application/json'},
-        body: jsonEncode(body),
-        timeout: const Duration(seconds: 20),
-      );
+      final response = photoBytes == null
+          ? await ApiRetry.send(
+              client: _client,
+              method: 'POST',
+              uri: _endpoint('clock-events'),
+              headers: const {'content-type': 'application/json'},
+              body: jsonEncode(body),
+              timeout: const Duration(seconds: 20),
+            )
+          : await _sendClockInPhoto(body, photoBytes);
       if (response.statusCode == 408 || response.statusCode >= 500) {
         throw const ClockApiException(_uncertainResultMessage);
       }
@@ -168,6 +181,29 @@ class AttendanceApi {
     }
   }
 
+  Future<http.Response> _sendClockInPhoto(
+    Map<String, dynamic> body,
+    Uint8List photoBytes,
+  ) async {
+    final request = http.MultipartRequest('POST', _endpoint('clock-events'));
+    for (final entry in body.entries) {
+      request.fields[entry.key] = entry.value.toString();
+    }
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'photo',
+        photoBytes,
+        filename: 'clock-in.jpg',
+      ),
+    );
+    final streamed = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 20));
+    return http.Response.fromStream(
+      streamed,
+    ).timeout(const Duration(seconds: 20));
+  }
+
   Uri _endpoint(String endpoint) {
     if (baseUrl.trim().isEmpty) {
       throw const ClockApiException(
@@ -193,17 +229,23 @@ class ClockLocationOption {
     required this.id,
     required this.name,
     required this.locationVerificationRequired,
+    this.clockInPhotoRequired = false,
   });
 
   final int id;
   final String name;
   final bool locationVerificationRequired;
+  final bool clockInPhotoRequired;
 
   factory ClockLocationOption.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
     final name = json['name'];
     final required = json['location_verification_required'];
-    if (id is! num || name is! String || required is! bool) {
+    final clockInPhotoRequired = json['clock_in_photo_required'];
+    if (id is! num ||
+        name is! String ||
+        required is! bool ||
+        (clockInPhotoRequired != null && clockInPhotoRequired is! bool)) {
       throw const ClockApiException(
         'The server returned invalid location data.',
       );
@@ -212,6 +254,7 @@ class ClockLocationOption {
       id: id.toInt(),
       name: name,
       locationVerificationRequired: required,
+      clockInPhotoRequired: clockInPhotoRequired == true,
     );
   }
 }

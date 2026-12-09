@@ -39,6 +39,8 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   web: ^1.1.1
+  camera: 0.12.2
+  camera_desktop: 2.0.0
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +63,24 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/brand/arpeggio-mark-navy.png
+    - assets/brand/arpeggio-mark-white.png
+    - assets/brand/arpeggio-lockup-navy.png
+    - assets/brand/arpeggio-lockup-white.png
+
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf
+          weight: 400
+        - asset: assets/fonts/Manrope-Variable.ttf
+          weight: 500
+        - asset: assets/fonts/Manrope-Variable.ttf
+          weight: 600
+        - asset: assets/fonts/Manrope-Variable.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

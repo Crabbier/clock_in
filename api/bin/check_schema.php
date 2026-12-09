@@ -15,6 +15,7 @@ $requiredColumns = [
         'jurisdiction',
         'quebec_easter_holiday',
         'location_verification_required',
+        'clock_in_photo_required',
     ],
     'employees' => [
         'organization_id',
@@ -26,6 +27,7 @@ $requiredColumns = [
     ],
     'organizations' => [
         'location_verification_required',
+        'clock_in_photo_required',
     ],
     'clock_events' => [
         'shift_break_id',
@@ -74,6 +76,8 @@ $requiredTables = [
     'shift_breaks',
     'shift_break_adjustments',
     'shift_break_tracking_adjustments',
+    'shift_clock_in_photos',
+    'shift_clock_in_photo_access_events',
     'organization_pay_schedules',
     'organization_pay_schedule_changes',
     'payroll_runs',

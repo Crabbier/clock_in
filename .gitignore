@@ -46,3 +46,4 @@ app.*.map.json
 
 # Local API configuration contains database credentials and secrets.
 /api/config.php
+/api/private/clock-in-photos/

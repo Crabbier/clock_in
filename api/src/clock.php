@@ -2,7 +2,234 @@
 
 declare(strict_types=1);
 
-function record_clock_event(array $payload): array
+function clock_event_request(): array
+{
+    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+    if (!is_string($contentType) || !str_starts_with(strtolower($contentType), 'multipart/form-data')) {
+        return [read_json_request(), null];
+    }
+
+    $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    if ($contentLength > 4_500_000) {
+        throw new ApiException(413, 'photo_too_large', 'The photo upload is too large.');
+    }
+    if (!is_array($_POST)) {
+        throw new ApiException(400, 'invalid_clock_event', 'The attendance request is invalid.');
+    }
+    $photo = $_FILES['photo'] ?? null;
+    if ($photo !== null && !is_array($photo)) {
+        throw new ApiException(400, 'invalid_photo', 'The photo upload is invalid.');
+    }
+    return [$_POST, $photo];
+}
+
+function validate_clock_photo_consent(mixed $value): bool
+{
+    if ($value === true || $value === 'true') {
+        return true;
+    }
+    if ($value === false || $value === 'false' || $value === null) {
+        return false;
+    }
+    throw new ApiException(
+        400,
+        'invalid_photo_consent',
+        'The clock-in photo consent value is invalid.'
+    );
+}
+
+function validate_clock_in_photo_request(
+    string $action,
+    bool $photoRequired,
+    bool $photoConsent,
+    bool $photoUploadPresent
+): void {
+    if ($action !== 'clock_in' && ($photoConsent || $photoUploadPresent)) {
+        throw new ApiException(
+            400,
+            'unexpected_photo',
+            'Clock-in photos can only be submitted when starting a shift.'
+        );
+    }
+    if ($photoRequired && (!$photoConsent || !$photoUploadPresent)) {
+        throw new ApiException(
+            400,
+            'clock_in_photo_required',
+            'Accept and capture the required photo before clocking in.'
+        );
+    }
+    if (!$photoRequired && ($photoConsent || $photoUploadPresent)) {
+        throw new ApiException(
+            400,
+            'unexpected_photo',
+            'This location does not require a clock-in photo.'
+        );
+    }
+}
+
+function validate_clock_in_photo_upload(?array $upload): array
+{
+    if ($upload === null || ($upload['error'] ?? null) !== UPLOAD_ERR_OK) {
+        throw new ApiException(
+            400,
+            'clock_in_photo_required',
+            'Accept the camera permission and take the required clock-in photo.'
+        );
+    }
+    $temporaryPath = $upload['tmp_name'] ?? null;
+    if (!is_string($temporaryPath) || !is_uploaded_file($temporaryPath)) {
+        throw new ApiException(400, 'invalid_photo', 'The clock-in photo upload is invalid.');
+    }
+    $reportedSize = $upload['size'] ?? null;
+    if (
+        !is_int($reportedSize) ||
+        $reportedSize < 1 ||
+        $reportedSize > 4_000_000
+    ) {
+        throw new ApiException(
+            413,
+            'photo_too_large',
+            'The clock-in photo must be smaller than 4 MB.'
+        );
+    }
+    $bytes = file_get_contents($temporaryPath);
+    if (!is_string($bytes) || strlen($bytes) !== $reportedSize) {
+        throw new ApiException(400, 'invalid_photo', 'The clock-in photo could not be read.');
+    }
+    $fileInfo = new finfo(FILEINFO_MIME_TYPE);
+    if ($fileInfo->buffer($bytes) !== 'image/jpeg') {
+        throw new ApiException(
+            400,
+            'invalid_photo_type',
+            'The clock-in photo must be a JPEG image.'
+        );
+    }
+    $image = getimagesizefromstring($bytes);
+    if (
+        $image === false ||
+        ($image[2] ?? null) !== IMAGETYPE_JPEG ||
+        $image[0] < 1 ||
+        $image[1] < 1 ||
+        $image[0] * $image[1] > 8_000_000
+    ) {
+        throw new ApiException(
+            400,
+            'invalid_photo',
+            'The clock-in photo dimensions are invalid.'
+        );
+    }
+    return [
+        'bytes' => $bytes,
+        'mime_type' => 'image/jpeg',
+        'file_size_bytes' => strlen($bytes),
+    ];
+}
+
+function clock_in_photo_storage_root(): string
+{
+    $storage = app_config()['storage'] ?? [];
+    if (!is_array($storage)) {
+        throw new RuntimeException('Photo storage settings must be an object.');
+    }
+    $configuredRoot = $storage['clock_in_photos_path'] ??
+        dirname(__DIR__) . '/private/clock-in-photos';
+    if (!is_string($configuredRoot) || trim($configuredRoot) === '') {
+        throw new RuntimeException('The private clock-in photo directory is not configured.');
+    }
+    if (
+        !is_dir($configuredRoot) &&
+        !mkdir($configuredRoot, 0700, true) &&
+        !is_dir($configuredRoot)
+    ) {
+        throw new RuntimeException('The private clock-in photo directory could not be created.');
+    }
+    $root = realpath($configuredRoot);
+    $publicRoot = realpath(dirname(__DIR__) . '/public');
+    if ($root === false || $publicRoot === false || !is_writable($root)) {
+        throw new RuntimeException('The private clock-in photo directory is not writable.');
+    }
+    if (!chmod($root, 0700)) {
+        throw new RuntimeException('The private clock-in photo directory permissions could not be restricted.');
+    }
+    $publicPrefix = rtrim($publicRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+    if (
+        $root === $publicRoot ||
+        str_starts_with($root . DIRECTORY_SEPARATOR, $publicPrefix)
+    ) {
+        throw new RuntimeException('Clock-in photos must be stored outside the public web directory.');
+    }
+    return $root;
+}
+
+function clock_in_photo_file_path(string $storageKey): string
+{
+    if (
+        preg_match(
+            '#^org-[1-9]\d*/shift-[1-9]\d*-[a-f0-9]{32}\.jpg$#',
+            $storageKey
+        ) !== 1
+    ) {
+        throw new RuntimeException('A stored clock-in photo key is invalid.');
+    }
+    return clock_in_photo_storage_root() . DIRECTORY_SEPARATOR .
+        str_replace('/', DIRECTORY_SEPARATOR, $storageKey);
+}
+
+function store_clock_in_photo(
+    array $photo,
+    int $organizationId,
+    int $shiftId
+): array {
+    $root = clock_in_photo_storage_root();
+    $organizationDirectory = $root . DIRECTORY_SEPARATOR . 'org-' . $organizationId;
+    if (
+        !is_dir($organizationDirectory) &&
+        !mkdir($organizationDirectory, 0700, true) &&
+        !is_dir($organizationDirectory)
+    ) {
+        throw new RuntimeException('The organization photo directory could not be created.');
+    }
+    $realOrganizationDirectory = realpath($organizationDirectory);
+    if (
+        $realOrganizationDirectory === false ||
+        !str_starts_with(
+            $realOrganizationDirectory . DIRECTORY_SEPARATOR,
+            rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR
+        )
+    ) {
+        throw new RuntimeException('The organization photo directory is outside private storage.');
+    }
+    if (!chmod($realOrganizationDirectory, 0700)) {
+        throw new RuntimeException('The organization photo directory permissions could not be restricted.');
+    }
+
+    $storageKey = sprintf(
+        'org-%d/shift-%d-%s.jpg',
+        $organizationId,
+        $shiftId,
+        bin2hex(random_bytes(16))
+    );
+    $absolutePath = clock_in_photo_file_path($storageKey);
+    $written = file_put_contents($absolutePath, $photo['bytes'], LOCK_EX);
+    if ($written !== $photo['file_size_bytes']) {
+        if (is_file($absolutePath) && !unlink($absolutePath)) {
+            error_log('Unable to remove a partial clock-in photo file.');
+        }
+        throw new RuntimeException('The clock-in photo could not be stored.');
+    }
+    if (!chmod($absolutePath, 0600)) {
+        if (!unlink($absolutePath)) {
+            error_log('Unable to remove an unsecured clock-in photo file.');
+        }
+        throw new RuntimeException('The stored clock-in photo could not be secured.');
+    }
+    return [
+        'storage_key' => $storageKey,
+        'absolute_path' => $absolutePath,
+    ];
+}
+
+function record_clock_event(array $payload, ?array $photoUpload = null): array
 {
     $pin = $payload['pin'] ?? null;
     if (!is_string($pin) || !preg_match('/^\d{6}$/', $pin)) {
@@ -17,6 +244,11 @@ function record_clock_event(array $payload): array
         throw new ApiException(400, 'invalid_clock_action', 'Choose a valid attendance action.');
     }
     $isBreakAction = in_array($requestedAction, ['break_start', 'break_end'], true);
+    $photoConsent = validate_clock_photo_consent(
+        $payload['photo_consent'] ?? false
+    );
+    $photoUploadPresent = $photoUpload !== null &&
+        ($photoUpload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
 
     $hasCoordinates = false;
     if (!$isBreakAction) {
@@ -39,10 +271,11 @@ function record_clock_event(array $payload): array
     $pinLookupHash = hash_hmac('sha256', $pin, $pinPepper);
 
     $pdo = database();
+    $storedPhotoPath = null;
     $pdo->beginTransaction();
     try {
         $employeeQuery = $pdo->prepare(
-            'SELECT id, full_name, pin_hash
+            'SELECT id, organization_id, full_name, pin_hash
              FROM employees
              WHERE pin_lookup_hash = :pin_lookup_hash AND is_active = 1
              FOR UPDATE'
@@ -85,6 +318,12 @@ function record_clock_event(array $payload): array
         );
 
         if ($action === 'break_start' || $action === 'break_end') {
+            validate_clock_in_photo_request(
+                $action,
+                false,
+                $photoConsent,
+                $photoUploadPresent
+            );
             if ($action === 'break_start') {
                 $breakInsert = $pdo->prepare(
                     'INSERT INTO shift_breaks (shift_id, started_at_utc)
@@ -145,6 +384,17 @@ function record_clock_event(array $payload): array
             $selectedLocationId,
             $preferredLocationId
         );
+        $photoRequired = $action === 'clock_in' &&
+            ($location['clock_in_photo_required'] ?? false);
+        validate_clock_in_photo_request(
+            $action,
+            $photoRequired,
+            $photoConsent,
+            $photoUploadPresent
+        );
+        $photoData = $photoRequired
+            ? validate_clock_in_photo_upload($photoUpload)
+            : null;
 
         if ($action === 'clock_in') {
             $shiftInsert = $pdo->prepare(
@@ -168,6 +418,43 @@ function record_clock_event(array $payload): array
                 'distance' => $location['distance_meters'] ?? null,
             ]);
             $shiftId = (int) $pdo->lastInsertId();
+            if ($photoData !== null) {
+                try {
+                    $storedPhoto = store_clock_in_photo(
+                        $photoData,
+                        (int) $employee['organization_id'],
+                        $shiftId
+                    );
+                } catch (RuntimeException $error) {
+                    throw new ApiException(
+                        503,
+                        'photo_storage_unavailable',
+                        'The required clock-in photo could not be stored. The shift was not started; ask a manager.'
+                    );
+                }
+                $storedPhotoPath = $storedPhoto['absolute_path'];
+                $photoInsert = $pdo->prepare(
+                    'INSERT INTO shift_clock_in_photos (
+                        organization_id, shift_id, employee_id, location_id,
+                        storage_key, mime_type, file_size_bytes,
+                        consented_at_utc, captured_at_utc, expires_at_utc
+                     ) VALUES (
+                        :organization_id, :shift_id, :employee_id, :location_id,
+                        :storage_key, :mime_type, :file_size_bytes,
+                        UTC_TIMESTAMP(6), UTC_TIMESTAMP(6),
+                        DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 30 DAY)
+                     )'
+                );
+                $photoInsert->execute([
+                    'organization_id' => $employee['organization_id'],
+                    'shift_id' => $shiftId,
+                    'employee_id' => $employee['id'],
+                    'location_id' => $location['id'],
+                    'storage_key' => $storedPhoto['storage_key'],
+                    'mime_type' => $photoData['mime_type'],
+                    'file_size_bytes' => $photoData['file_size_bytes'],
+                ]);
+            }
             $eventType = 'clocked_in';
             $hoursWorked = null;
         } else {
@@ -247,6 +534,13 @@ function record_clock_event(array $payload): array
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
+        }
+        if (
+            $storedPhotoPath !== null &&
+            is_file($storedPhotoPath) &&
+            !unlink($storedPhotoPath)
+        ) {
+            error_log('Unable to remove a rolled-back clock-in photo file.');
         }
         throw $error;
     }
@@ -450,6 +744,7 @@ function clock_context(array $payload): array
                 'id' => $location['id'],
                 'name' => $location['name'],
                 'location_verification_required' => $location['location_verification_required'],
+                'clock_in_photo_required' => $location['clock_in_photo_required'],
             ],
             $locations
         ),
@@ -474,11 +769,14 @@ function clock_payload_location_id(array $payload): ?int
 function clock_employee_locations(PDO $pdo, int $employeeId): array
 {
     $query = $pdo->prepare(
-        'SELECT e.organization_id, o.location_verification_required AS organization_required,
+        'SELECT e.organization_id,
+                o.location_verification_required AS organization_required,
+                o.clock_in_photo_required AS organization_photo_required,
                 e.location_verification_required AS employee_required,
                 l.id, l.name, l.latitude, l.longitude, l.radius_meters,
                 l.max_accuracy_meters,
-                l.location_verification_required AS location_required
+                l.location_verification_required AS location_required,
+                l.clock_in_photo_required AS location_photo_required
          FROM employees AS e
          INNER JOIN organizations AS o ON o.id = e.organization_id
          INNER JOIN employee_locations AS el ON el.employee_id = e.id
@@ -497,6 +795,10 @@ function clock_employee_locations(PDO $pdo, int $employeeId): array
         (int) $locations[0]['organization_id'],
         'location_verification'
     );
+    $hasPhotoFeature = organization_has_plan_feature(
+        (int) $locations[0]['organization_id'],
+        'clock_in_photos'
+    );
     foreach ($locations as &$location) {
         $setting = effective_location_verification_required(
             $location['employee_required'],
@@ -504,17 +806,38 @@ function clock_employee_locations(PDO $pdo, int $employeeId): array
             $location['organization_required'],
             $hasFeature
         );
+        $photoRequired = effective_clock_in_photo_required(
+            $location['location_photo_required'],
+            $location['organization_photo_required'],
+            $hasPhotoFeature
+        );
         $location['id'] = (int) $location['id'];
         $location['location_verification_required'] = $setting;
+        $location['clock_in_photo_required'] = $photoRequired;
         unset(
             $location['organization_id'],
             $location['organization_required'],
             $location['employee_required'],
-            $location['location_required']
+            $location['location_required'],
+            $location['organization_photo_required'],
+            $location['location_photo_required']
         );
     }
     unset($location);
     return $locations;
+}
+
+function effective_clock_in_photo_required(
+    mixed $locationSetting,
+    mixed $organizationSetting,
+    bool $featureAvailable
+): bool {
+    if (!$featureAvailable) {
+        return false;
+    }
+    return $locationSetting !== null
+        ? (bool) $locationSetting
+        : (bool) $organizationSetting;
 }
 
 function effective_location_verification_required(
@@ -575,11 +898,16 @@ function resolve_employee_clock_location(
                 );
             }
             $match = select_employee_location([$target], $coordinates);
-            return array_merge($match, ['validation_method' => 'geofence']);
+            return array_merge(
+                $target,
+                $match,
+                ['validation_method' => 'geofence']
+            );
         }
         return [
             'id' => $target['id'],
             'name' => $target['name'],
+            'clock_in_photo_required' => $target['clock_in_photo_required'],
             'validation_method' => 'assigned_location',
         ];
     }
@@ -593,7 +921,16 @@ function resolve_employee_clock_location(
             throw new ApiException(400, 'invalid_location', 'A valid device location is required.');
         }
         $match = select_employee_location($locations, $coordinates);
-        return array_merge($match, ['validation_method' => 'geofence']);
+        foreach ($locations as $location) {
+            if ($location['id'] === $match['id']) {
+                return array_merge(
+                    $location,
+                    $match,
+                    ['validation_method' => 'geofence']
+                );
+            }
+        }
+        throw new RuntimeException('The matched work location was not assigned.');
     }
     if (count($locations) === 1) {
         $location = $locations[0];
@@ -602,11 +939,16 @@ function resolve_employee_clock_location(
                 throw new ApiException(400, 'invalid_location', 'A valid device location is required.');
             }
             $match = select_employee_location([$location], $coordinates);
-            return array_merge($match, ['validation_method' => 'geofence']);
+            return array_merge(
+                $location,
+                $match,
+                ['validation_method' => 'geofence']
+            );
         }
         return [
             'id' => $location['id'],
             'name' => $location['name'],
+            'clock_in_photo_required' => $location['clock_in_photo_required'],
             'validation_method' => 'assigned_location',
         ];
     }

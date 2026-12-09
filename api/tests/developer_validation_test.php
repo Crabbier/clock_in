@@ -19,12 +19,14 @@ $plan = validate_developer_plan([
         'schedule_calendar',
         'daily_gross_estimates',
         'payroll_export',
+        'clock_in_photos',
     ],
 ]);
 if (
     $plan['name'] !== 'Pro' ||
     $plan['max_locations'] !== null ||
     $plan['feature_codes'] !== [
+        'clock_in_photos',
         'daily_gross_estimates',
         'location_verification',
         'payroll_export',

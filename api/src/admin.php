@@ -455,6 +455,7 @@ function list_admin_locations(array $user): array
     $sql = 'SELECT l.id, l.name, l.address, l.latitude, l.longitude,
                    l.radius_meters, l.max_accuracy_meters, l.timezone,
                    l.location_verification_required,
+                   l.clock_in_photo_required,
                    l.jurisdiction, l.quebec_easter_holiday, l.is_active
             FROM locations AS l';
     $params = [];
@@ -487,6 +488,9 @@ function normalize_location(array $location): array
         'location_verification_required' => $location['location_verification_required'] === null
             ? null
             : (bool) $location['location_verification_required'],
+        'clock_in_photo_required' => $location['clock_in_photo_required'] === null
+            ? null
+            : (bool) $location['clock_in_photo_required'],
         'timezone' => $location['timezone'],
         'jurisdiction' => $location['jurisdiction'],
         'quebec_easter_holiday' => $location['quebec_easter_holiday'],
@@ -509,6 +513,7 @@ function validate_location_data(array $payload): array
     $radius = (float) $payload['radius_meters'];
     $maxAccuracy = (float) $payload['max_accuracy_meters'];
     $locationVerificationRequired = $payload['location_verification_required'] ?? null;
+    $clockInPhotoRequired = $payload['clock_in_photo_required'] ?? null;
     $timezone = $payload['timezone'] ?? 'America/Toronto';
     $jurisdiction = $payload['jurisdiction'] ?? 'ON';
     $quebecEasterHoliday = $payload['quebec_easter_holiday'] ?? 'good_friday';
@@ -524,6 +529,13 @@ function validate_location_data(array $payload): array
             400,
             'invalid_location_policy',
             'Location validation must be required, not required, or inherited.'
+        );
+    }
+    if ($clockInPhotoRequired !== null && !is_bool($clockInPhotoRequired)) {
+        throw new ApiException(
+            400,
+            'invalid_photo_policy',
+            'Clock-in photo capture must be required, not required, or inherited.'
         );
     }
     if (!is_string($jurisdiction) || !in_array($jurisdiction, $validJurisdictions, true)) {
@@ -567,6 +579,9 @@ function validate_location_data(array $payload): array
         'location_verification_required' => $locationVerificationRequired === null
             ? null
             : ($locationVerificationRequired ? 1 : 0),
+        'clock_in_photo_required' => $clockInPhotoRequired === null
+            ? null
+            : ($clockInPhotoRequired ? 1 : 0),
         'timezone' => $timezone,
         'jurisdiction' => $jurisdiction,
         'quebec_easter_holiday' => $quebecEasterHoliday,
@@ -589,6 +604,19 @@ function create_location(array $payload, array $user): array
             'GPS location verification is not available on the current plan.'
         );
     }
+    if (
+        $location['clock_in_photo_required'] === 1 &&
+        !organization_has_plan_feature(
+            (int) $user['organization_id'],
+            'clock_in_photos'
+        )
+    ) {
+        throw new ApiException(
+            403,
+            'feature_not_available',
+            'Clock-in photo capture is not available on the current plan.'
+        );
+    }
     $pdo = database();
     $pdo->beginTransaction();
     try {
@@ -597,11 +625,13 @@ function create_location(array $payload, array $user): array
         $insert = $pdo->prepare(
             'INSERT INTO locations (
                 organization_id, name, address, latitude, longitude, radius_meters,
-                max_accuracy_meters, location_verification_required, timezone,
+                max_accuracy_meters, location_verification_required,
+                clock_in_photo_required, timezone,
                 jurisdiction, quebec_easter_holiday
              ) VALUES (
                 :organization_id, :name, :address, :latitude, :longitude, :radius_meters,
                 :max_accuracy_meters, :location_verification_required,
+                :clock_in_photo_required,
                 :timezone, :jurisdiction, :quebec_easter_holiday
              )'
         );
@@ -636,7 +666,9 @@ function update_location(int $locationId, array $payload, array $user): array
             lock_organization((int) $user['organization_id']);
         }
         $current = $pdo->prepare(
-            'SELECT is_active, location_verification_required FROM locations
+            'SELECT is_active, location_verification_required,
+                    clock_in_photo_required
+             FROM locations
              WHERE id = :id AND organization_id = :organization_id
              FOR UPDATE'
         );
@@ -647,6 +679,12 @@ function update_location(int $locationId, array $payload, array $user): array
         $currentLocation = $current->fetch();
         if ($currentLocation === false) {
             throw new ApiException(404, 'location_not_found', 'The work location was not found.');
+        }
+        if (!array_key_exists('clock_in_photo_required', $payload)) {
+            $location['clock_in_photo_required'] =
+                $currentLocation['clock_in_photo_required'] === null
+                    ? null
+                    : (int) $currentLocation['clock_in_photo_required'];
         }
         $preservesExistingGpsOverride =
             $location['location_verification_required'] === 1 &&
@@ -663,6 +701,23 @@ function update_location(int $locationId, array $payload, array $user): array
                 403,
                 'feature_not_available',
                 'GPS location verification is not available on the current plan.'
+            );
+        }
+        $preservesExistingPhotoOverride =
+            $location['clock_in_photo_required'] === 1 &&
+            (int) $currentLocation['clock_in_photo_required'] === 1;
+        if (
+            $location['clock_in_photo_required'] === 1 &&
+            !$preservesExistingPhotoOverride &&
+            !organization_has_plan_feature(
+                (int) $user['organization_id'],
+                'clock_in_photos'
+            )
+        ) {
+            throw new ApiException(
+                403,
+                'feature_not_available',
+                'Clock-in photo capture is not available on the current plan.'
             );
         }
         if ($isActive && !(bool) $currentLocation['is_active']) {
@@ -691,6 +746,7 @@ function update_location(int $locationId, array $payload, array $user): array
                  timezone = :timezone, jurisdiction = :jurisdiction,
                  quebec_easter_holiday = :quebec_easter_holiday,
                  location_verification_required = :location_verification_required,
+                 clock_in_photo_required = :clock_in_photo_required,
                  is_active = :is_active
              WHERE id = :id AND organization_id = :organization_id'
         );

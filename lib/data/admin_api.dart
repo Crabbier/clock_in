@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -72,6 +73,16 @@ class AdminApi {
     return _request(
       'PATCH',
       'admin/location-validation-policy',
+      body: {'required': isRequired},
+    );
+  }
+
+  Future<Map<String, dynamic>> updateClockInPhotoPolicy({
+    required bool isRequired,
+  }) async {
+    return _request(
+      'PATCH',
+      'admin/clock-in-photo-policy',
       body: {'required': isRequired},
     );
   }
@@ -340,6 +351,30 @@ class AdminApi {
   }
 
   Future<String> exportPayrollRunCsv(int id) async {
+    final bytes = await _requestBytes(
+      'admin/payroll/runs/$id/export.csv',
+      fallbackError: 'The CSV export could not be completed.',
+    );
+    final hasUtf8Bom =
+        bytes.length >= 3 &&
+        bytes[0] == 0xEF &&
+        bytes[1] == 0xBB &&
+        bytes[2] == 0xBF;
+    final csv = utf8.decode(bytes);
+    return hasUtf8Bom ? '\uFEFF$csv' : csv;
+  }
+
+  Future<Uint8List> shiftPhoto(int shiftId) {
+    return _requestBytes(
+      'admin/shifts/$shiftId/photo',
+      fallbackError: 'The clock-in photo could not be loaded.',
+    );
+  }
+
+  Future<Uint8List> _requestBytes(
+    String path, {
+    required String fallbackError,
+  }) async {
     if (!isConfigured) {
       throw const AdminApiException('The API address is not configured.');
     }
@@ -362,27 +397,25 @@ class AdminApi {
       final response = await ApiRetry.send(
         client: _client,
         method: 'GET',
-        uri: baseUri.resolve('admin/payroll/runs/$id/export.csv'),
+        uri: baseUri.resolve(path),
         headers: {'authorization': 'Bearer $token'},
         timeout: const Duration(seconds: 30),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        final payload = jsonDecode(response.body);
-        final message = payload is Map ? payload['message'] : null;
-        throw AdminApiException(
-          message is String
-              ? message
-              : 'The CSV export could not be completed.',
-        );
+        String? message;
+        try {
+          final payload = jsonDecode(response.body);
+          final candidate = payload is Map ? payload['message'] : null;
+          message = candidate is String ? candidate : null;
+        } on FormatException {
+          message = null;
+        }
+        throw AdminApiException(message ?? fallbackError);
       }
-      final bytes = response.bodyBytes;
-      final hasUtf8Bom =
-          bytes.length >= 3 &&
-          bytes[0] == 0xEF &&
-          bytes[1] == 0xBB &&
-          bytes[2] == 0xBF;
-      final csv = utf8.decode(bytes);
-      return hasUtf8Bom ? '\uFEFF$csv' : csv;
+      if (response.bodyBytes.isEmpty) {
+        throw AdminApiException(fallbackError);
+      }
+      return Uint8List.fromList(response.bodyBytes);
     } on AdminApiException {
       rethrow;
     } on TimeoutException {
@@ -493,6 +526,10 @@ class AdminApi {
       'break_tracking_complete': response['break_tracking_complete'],
       'breaks': breaks,
     };
+  }
+
+  Future<Map<String, dynamic>> shiftSummary(int shiftId) {
+    return _request('GET', 'admin/shifts/$shiftId/summary');
   }
 
   Future<int> createShiftBreak({
